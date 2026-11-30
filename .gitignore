@@ -20,3 +20,15 @@ JARVIS/jarvis_log.txt
 # modelos grandes de Kokoro (tu Jarvis anterior): se descargan aparte
 JARVIS/*.onnx
 JARVIS/*.bin
+
+# modelos descargados (Ollama, Whisper, caché pip)
+modelos/
+
+# credenciales locales de MCP (tokens de Spotify/GitHub/Home Assistant) y caché de spotipy
+mcp.local.json
+.cache
+.cache-*
+mcp_log.txt
+
+# programas movidos desde C: (Ollama)
+programas/

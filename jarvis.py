@@ -28,6 +28,8 @@ for _d in glob.glob(os.path.join(sys.prefix, "Lib", "site-packages", "nvidia", "
 import warnings
 warnings.filterwarnings("ignore")
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+# todo lo descargable (Whisper, etc.) vive junto al proyecto, no en C:
+os.environ.setdefault("HF_HOME", os.path.join(os.path.dirname(os.path.abspath(__file__)), "modelos", "huggingface"))
 
 import json
 from datetime import datetime
@@ -62,8 +64,9 @@ def emitir(tipo, **datos):
 # =============================================================================
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-OLLAMA_URL     = "http://localhost:11434/api/chat"
+OLLAMA_URL     = "http://127.0.0.1:11434/api/chat"
 MODELO_LLM     = "qwen3:8b"
+CONTEXTO       = 12288            # tokens de memoria de trabajo del modelo (Ollama trae 4096: no caben las herramientas)
 MODELO_WHISPER = "small"          # tiny / base / small / medium / large-v3-turbo
 VOZ_PIPER      = os.path.join(BASE, "voces", "es_MX-claude-high.onnx")
 VELOCIDAD_VOZ  = 0.95             # <1 = más rápido, >1 = más lento
@@ -71,6 +74,7 @@ VELOCIDAD_VOZ  = 0.95             # <1 = más rápido, >1 = más lento
 MICROFONO      = None             # None = el predeterminado de Windows. O el número que muestra --mics
 NOMBRE_USUARIO = "señor"
 UMBRAL_WAKE    = 0.5              # sensibilidad "Hey Jarvis" (0-1, más bajo = más sensible)
+ACTIVACION     = "ambos"          # "espanol" = di "Jarvis" (Whisper) | "hey_jarvis" = openWakeWord | "ambos"
 SILENCIO_FIN   = 1.2              # segundos de silencio para dejar de escuchar
 MAX_GRABACION  = 20               # segundos máximos por frase
 SEGUIMIENTO    = 6                # segundos que espera otra pregunta sin decir "Hey Jarvis"
@@ -205,19 +209,29 @@ def sin_muletillas(t):
 
 
 # El modelo a veces ESCRIBE la llamada (ej: .recordar("dato")) en vez de ejecutarla.
-_PSEUDO = re.compile(r"\.?\b(" + "|".join(herramientas.HERRAMIENTAS) + r")\s*\(([^()]*)\)")
+# Se recalcula si cambian las herramientas (las de MCP se agregan al arrancar).
+_pseudo_cache = [None, None]
+
+
+def _pseudo():
+    nombres = tuple(sorted(herramientas.HERRAMIENTAS, key=len, reverse=True))
+    if _pseudo_cache[0] != nombres:
+        _pseudo_cache[:] = [nombres, re.compile(r"\.?\b(" + "|".join(map(re.escape, nombres))
+                                                + r")\s*\(([^()]*)\)")]
+    return _pseudo_cache[1]
 
 
 def sin_pseudollamadas(t):
-    return _PSEUDO.sub("", t)
+    return _pseudo().sub("", t)
 
 
 def extraer_pseudollamadas(texto):
     """Convierte texto tipo  recordar("x")  o  volumen(accion="subir")  en tool_calls reales."""
     llamadas = []
-    for nombre, cuerpo in _PSEUDO.findall(texto):
+    for nombre, cuerpo in _pseudo().findall(texto):
         esquema = herramientas.HERRAMIENTAS[nombre][1]["function"]["parameters"]
-        orden = esquema["required"] + [p for p in esquema["properties"] if p not in esquema["required"]]
+        req = esquema.get("required", [])
+        orden = req + [p for p in esquema.get("properties", {}) if p not in req]
         args = {}
         nombrados = re.findall(r"(\w+)\s*=\s*(\"[^\"]*\"|'[^']*'|[\w.]+)", cuerpo)
         if nombrados:
@@ -227,7 +241,7 @@ def extraer_pseudollamadas(texto):
             for param, v in zip(orden, valores):
                 args[param] = next(x for x in v if x)
         for k, v in list(args.items()):
-            if esquema["properties"].get(k, {}).get("type") in ("integer", "number"):
+            if esquema.get("properties", {}).get(k, {}).get("type") in ("integer", "number"):
                 try:
                     args[k] = float(v) if "." in str(v) else int(v)
                 except ValueError:
@@ -253,10 +267,12 @@ class Cerebro:
     def __init__(self, memoria):
         self.memoria = memoria
 
-    def _llamar(self, mensajes, al_decir_frase):
+    def _llamar(self, mensajes, al_decir_frase, con_herramientas=True):
         """Una llamada en streaming. Devuelve (texto, tool_calls)."""
         cuerpo = {"model": MODELO_LLM, "messages": mensajes, "stream": True, "think": False,
-                  "keep_alive": "30m", "tools": herramientas.esquemas()}
+                  "keep_alive": "30m", "options": {"num_ctx": CONTEXTO}}
+        if con_herramientas:
+            cuerpo["tools"] = herramientas.esquemas()
         texto, buffer, llamadas = "", "", []
         with requests.post(OLLAMA_URL, json=cuerpo, stream=True, timeout=300) as r:
             r.raise_for_status()
@@ -302,10 +318,12 @@ class Cerebro:
             if sin_muletillas(limpiar(sin_pseudollamadas(frase))):
                 hablado.append(frase)
             decir_original(frase)
+        ya_llamadas = set()          # (herramienta, argumentos) ya ejecutadas en este turno
+        termino = False
         for _ in range(self.MAX_RONDAS):
             # en un reintento no se habla hasta saber si ahora sí usa la herramienta
             texto, llamadas = self._llamar(base + turno, silencioso if reintento else al_decir_frase)
-            if not llamadas and _PSEUDO.search(texto):
+            if not llamadas and _pseudo().search(texto):
                 llamadas = extraer_pseudollamadas(texto)
                 texto = sin_pseudollamadas(texto).strip()
             if not llamadas and not uso_herramientas and not reintento \
@@ -323,18 +341,38 @@ class Cerebro:
                 dicho.append(limpiar(texto))
             if not llamadas:
                 turno.append({"role": "assistant", "content": texto})
+                termino = True
                 break
             uso_herramientas = True
             turno.append({"role": "assistant", "content": texto, "tool_calls": llamadas})
             for ll in llamadas:
                 fn = ll.get("function", {})
                 nombre, args = fn.get("name"), fn.get("arguments", {})
+                clave = (nombre, json.dumps(args, sort_keys=True, ensure_ascii=False))
+                if clave in ya_llamadas:
+                    # repetir la misma llamada no aporta nada: que responda con lo que ya tiene
+                    print(f"\n  [repetida, no se ejecuta: {nombre}]")
+                    turno.append({"role": "tool", "tool_name": nombre, "content":
+                                  "Ya tienes este resultado más arriba. No vuelvas a llamar esta herramienta; "
+                                  "responde ahora al usuario con esa información."})
+                    continue
+                ya_llamadas.add(clave)
                 emitir("estado", estado="accion", texto=f"Ejecutando {nombre}...")
                 resultado = herramientas.ejecutar(nombre, args)
                 print(f"\n  ⚙ {nombre}({json.dumps(args, ensure_ascii=False)}) → {resultado[:300]}")
                 emitir("herramienta", nombre=nombre, args=args, resultado=resultado[:500])
                 emitir("estado", estado="pensando", texto="Pensando...")
                 turno.append({"role": "tool", "tool_name": nombre, "content": resultado})
+        if not termino and uso_herramientas:
+            # se acabaron las rondas usando herramientas: obligarlo a responder, ya sin herramientas
+            print("\n  [límite de herramientas: pidiendo respuesta final]")
+            turno.append({"role": "system", "content": "Ya no puedes usar más herramientas. Responde ahora "
+                          "al usuario, en pocas frases, con la información que ya obtuviste."})
+            texto, _ = self._llamar(base + turno, al_decir_frase, con_herramientas=False)
+            texto = sin_pseudollamadas(texto).strip()
+            if texto:
+                dicho.append(limpiar(texto))
+            turno.append({"role": "assistant", "content": texto})
         if uso_herramientas and not hablado:
             al_decir_frase("Hecho.")
             dicho.append("Hecho.")
@@ -376,7 +414,7 @@ class Cerebro:
         try:
             r = requests.post(OLLAMA_URL, json={
                 "model": MODELO_LLM, "stream": False, "think": False, "format": esquema,
-                "keep_alive": "30m", "options": {"temperature": 0},
+                "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": CONTEXTO},
                 "messages": [{"role": "user", "content": prompt}]}, timeout=120)
             datos = json.loads(r.json()["message"]["content"]).get("datos", [])
             for d in datos[:5]:
@@ -400,7 +438,7 @@ class Cerebro:
         try:
             r = requests.post(OLLAMA_URL, json={
                 "model": MODELO_LLM, "stream": False, "think": False, "keep_alive": "30m",
-                "options": {"temperature": 0.2}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
+                "options": {"temperature": 0.2, "num_ctx": CONTEXTO}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
             nuevo = limpiar(r.json()["message"]["content"])
             if 20 < len(nuevo) < 2000:
                 self.memoria.resumen = nuevo
@@ -410,8 +448,8 @@ class Cerebro:
 
     def precargar(self):
         try:
-            requests.post(OLLAMA_URL, json={"model": MODELO_LLM, "messages": [],
-                                            "keep_alive": "30m"}, timeout=120)
+            requests.post(OLLAMA_URL, json={"model": MODELO_LLM, "messages": [], "keep_alive": "30m",
+                                            "options": {"num_ctx": CONTEXTO}}, timeout=120)
         except Exception as e:
             print(f"  [!] No pude conectar con Ollama: {e}")
 
@@ -465,18 +503,60 @@ class Oido:
             emitir("mic", nivel=round(min(1.0, rms / 3000), 3))
 
     def esperar_activacion(self, interrumpir=lambda: False):
-        """Devuelve True si oyó 'Hey Jarvis', False si se interrumpió (botón / texto)."""
+        """
+        Espera a que lo llamen. Devuelve:
+          False       -> se interrumpió (botón Hablar / texto escrito)
+          True        -> lo llamaron ("Hey Jarvis" / "Jarvis"): hay que escuchar la orden
+          "texto..."  -> lo llamaron Y dijo la orden en la misma frase ("Jarvis, abre Spotify")
+        """
         self._vaciar()
         self.wake.reset()
+        usar_oww = ACTIVACION in ("ambos", "hey_jarvis")
+        usar_es = ACTIVACION in ("ambos", "espanol")
+        umbral = max(self.ruido * 2.5, 300)
+        dur = CHUNK / SR
+        frase, silencio = [], 0.0
         while True:
             if interrumpir():
                 return False
             f = self._leer()
             self._nivel_ui(f)
-            pred = self.wake.predict(f)
-            if max(pred.values()) >= UMBRAL_WAKE:
+            if usar_oww and max(self.wake.predict(f).values()) >= UMBRAL_WAKE:
                 self.wake.reset()
                 return True
+            if not usar_es:
+                continue
+            # ---- detector en español: junta cada frase hablada y la pasa por Whisper ----
+            nivel = float(np.sqrt(np.mean(f.astype(np.float32) ** 2)))
+            if nivel > umbral:
+                frase.append(f)
+                silencio = 0.0
+            elif frase:
+                frase.append(f)
+                silencio += dur
+            if frase and (silencio >= 0.6 or len(frase) * dur >= 8):
+                audio, frase, silencio = np.concatenate(frase), [], 0.0
+                if len(audio) < SR * 0.3:         # ruido muy corto: ignorar
+                    continue
+                r = self._detectar_nombre(audio)
+                if r is not None:
+                    self.wake.reset()
+                    return r or True
+
+    _NOMBRE = re.compile(r"\b(?:oye|hey|ey|hola|ok|okay)?[\s,]*(?:j|y|h|ch|sh|g|ll)[aá]r?[bv]i[sz]h?\b[\s,.!¿?¡]*",
+                         re.I)
+
+    def _detectar_nombre(self, audio):
+        """Si en la frase dijeron 'Jarvis', devuelve lo que dijeron después ('' si nada); si no, None."""
+        segs, _ = self.whisper.transcribe(audio.astype(np.float32) / 32768.0, language="es", beam_size=1,
+                                          initial_prompt="Jarvis.", condition_on_previous_text=False)
+        texto = " ".join(s.text for s in segs).strip()
+        m = self._NOMBRE.search(texto)
+        if not m:
+            return None
+        print(f"\n  [activado por voz: «{texto}»]")
+        resto = texto[m.end():].strip(" ,.")
+        return resto if len(resto) >= 4 else ""
 
     def escuchar(self, espera_inicio=5.0, interrumpir=lambda: False):
         """Graba hasta que dejes de hablar. Devuelve None si nadie habló."""
@@ -606,6 +686,15 @@ class Nucleo:
         herramientas.configurar(avisar=self.avisar, memoria=self.memoria,
                                 biblioteca=self.biblioteca, confirmar=self.confirmar)
         herramientas.precargar_apps()
+        self._estado("cargando", "Conectando servidores MCP...")
+        try:
+            from mcp_cliente import ClienteMCP
+            self.mcp = ClienteMCP(herramientas, avisar=self.avisar, confirmar=self.confirmar)
+            for srv, est in self.mcp.conectar_todo().items():
+                if est.startswith("error"):
+                    emitir("sistema", texto=f"MCP {srv}: {est}")
+        except Exception as e:
+            print(f"  [mcp] desactivado: {e}")
         print(f"  Memoria: {len(self.memoria.datos)} datos, {len(self.memoria.historial) // 2} turnos previos")
         print(f"  Herramientas: {len(herramientas.HERRAMIENTAS)}")
         self._estado("cargando", "Despertando el cerebro...")
@@ -701,14 +790,21 @@ class Nucleo:
                     tipo, valor = self.entradas.get()
                     pregunta = valor if tipo == "texto" else None
                 else:
-                    self._estado("esperando", "Di \"Hey Jarvis\"" if self.modo != "ui"
-                                 else "Di \"Hey Jarvis\" o escríbeme")
-                    print("\n[ Esperando 'Hey Jarvis'... ]")
+                    self._estado("esperando", "Di \"Jarvis\"" if self.modo != "ui"
+                                 else "Di \"Jarvis\" o escríbeme")
+                    print("\n[ Esperando 'Jarvis'... ]")
                     tipo, valor = "wake", None
-                    if not self.oido.esperar_activacion(interrumpir=hay_entrada):
+                    r = self.oido.esperar_activacion(interrumpir=hay_entrada)
+                    if r is False:
                         tipo, valor = self.entradas.get()
+                    elif isinstance(r, str):          # "Jarvis, abre Spotify": la orden ya vino
+                        tipo, valor = "voz", r
                     if tipo == "texto":
                         pregunta = valor
+                    elif tipo == "voz":
+                        pitido()
+                        pregunta, por_voz = valor, True
+                        print(f"Tú: {pregunta}")
                     else:  # wake word o botón "hablar"
                         pitido()
                         self._estado("escuchando", "Escuchando...")

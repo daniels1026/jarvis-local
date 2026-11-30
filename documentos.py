@@ -19,7 +19,7 @@ import requests
 BASE = os.path.dirname(os.path.abspath(__file__))
 CARPETA = os.path.join(BASE, "documentos")
 INDICE = os.path.join(BASE, "documentos_indice")      # .npz (vectores) + .json (textos)
-OLLAMA_EMBED = "http://localhost:11434/api/embed"
+OLLAMA_EMBED = "http://127.0.0.1:11434/api/embed"
 MODELO_EMBED = "qwen3-embedding:0.6b"
 EXTENSIONES = {".pdf", ".docx", ".txt", ".md", ".csv", ".json", ".py", ".html", ".htm", ".rtf", ".log"}
 TAM_TROZO, SOLAPE = 900, 150
@@ -123,7 +123,7 @@ class Biblioteca:
             actuales = {}
             for raiz, _, nombres in os.walk(CARPETA):
                 for n in nombres:
-                    if os.path.splitext(n)[1].lower() in EXTENSIONES:
+                    if os.path.splitext(n)[1].lower() in EXTENSIONES and n.upper() != "LEEME.TXT":
                         ruta = os.path.join(raiz, n)
                         actuales[os.path.relpath(ruta, CARPETA)] = ruta
             cambiados = [r for r, ruta in actuales.items()

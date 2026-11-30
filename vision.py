@@ -7,7 +7,7 @@ import os
 import requests
 from PIL import Image
 
-OLLAMA_CHAT = "http://localhost:11434/api/chat"
+OLLAMA_CHAT = "http://127.0.0.1:11434/api/chat"
 MODELO_VISION = "qwen3-vl:4b"
 LADO_MAX = 1600
 

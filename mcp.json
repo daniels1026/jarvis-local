@@ -1,0 +1,48 @@
+{
+  "_ayuda": "Servidores MCP que JARVIS conecta al arrancar. Pon \"activo\": true para usar uno. Las herramientas que cambian cosas piden confirmación (\"confirmar\": \"escritura\" | \"siempre\" | \"nunca\"). \"herramientas\": [lista] limita cuáles se cargan. \"argumentos_fijos\": {herramienta: {arg: valor}} fuerza valores (ej. leer páginas completas).",
+  "servidores": {
+    "web": {
+      "activo": true,
+      "etiqueta": "Leer página web",
+      "comando": ".venv/Scripts/mcp-server-fetch.exe",
+      "args": [],
+      "confirmar": "nunca",
+      "argumentos_fijos": {
+        "fetch": {
+          "max_length": 6000
+        }
+      }
+    },
+    "spotify": {
+      "activo": false,
+      "etiqueta": "Spotify",
+      "comando": ".venv/Scripts/spotify-mcp.exe",
+      "args": [],
+      "env": {
+        "SPOTIFY_CLIENT_ID": "PEGA_AQUI_TU_CLIENT_ID",
+        "SPOTIFY_CLIENT_SECRET": "PEGA_AQUI_TU_CLIENT_SECRET",
+        "SPOTIFY_REDIRECT_URI": "http://127.0.0.1:8888/callback"
+      },
+      "confirmar": "nunca"
+    },
+    "github": {
+      "activo": false,
+      "etiqueta": "GitHub",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer PEGA_AQUI_TU_TOKEN_DE_GITHUB",
+        "X-MCP-Toolsets": "context,repos,issues,pull_requests"
+      },
+      "confirmar": "escritura"
+    },
+    "casa": {
+      "activo": false,
+      "etiqueta": "Domótica (Home Assistant)",
+      "url": "http://homeassistant.local:8123/api/mcp",
+      "headers": {
+        "Authorization": "Bearer PEGA_AQUI_TU_TOKEN_DE_HOME_ASSISTANT"
+      },
+      "confirmar": "escritura"
+    }
+  }
+}

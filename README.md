@@ -1,4 +1,4 @@
-# J.A.R.V.I.S. — Asistente de IA 100% local (Fase 3)
+# J.A.R.V.I.S. — Asistente de IA 100% local
 
 Un asistente de voz tipo Jarvis que corre **todo en tu PC**: sin costo por uso, sin límites de mensajes y sin enviar tus conversaciones a ninguna nube. Solo sale a internet cuando tú le pides buscar algo.
 
@@ -12,7 +12,7 @@ Un asistente de voz tipo Jarvis que corre **todo en tu PC**: sin costo por uso, 
 | **Probar micrófono.bat** | Muestra qué micrófono te escucha. |
 
 ### En la ventana
-- Di **"Hey Jarvis"** (pronunciado "jei yárvis"), pulsa **Hablar** o presiona la **barra espaciadora**. También puedes escribirle.
+- Llámalo diciendo **"Jarvis"** u **"Oye Jarvis"** en español. También puedes decirlo todo en una frase: **"Jarvis, abre Spotify"**. Funciona además **"Hey Jarvis"**, o pulsar **Hablar** o la **barra espaciadora**. También puedes escribirle.
 - Para **interrumpirlo** mientras habla, di "Hey Jarvis" otra vez. Si después dices "para" o "cállate", vuelve a esperar.
 - **■** o **Esc** lo callan. El botón del parlante activa o desactiva la voz.
 - **MEMORIA** muestra lo que sabe de ti. **DOCS** abre la carpeta de documentos.
@@ -45,21 +45,53 @@ Pon tus PDF, Word, TXT, Markdown o CSV en la carpeta **`documentos/`** y Jarvis 
 - **Oculta datos sensibles** antes de guardar: números de tarjeta, contraseñas y claves de API.
 - Para borrarla, dile "olvida todo" o borra `memoria.json`.
 
+### Cómo funciona "Jarvis" en español
+openWakeWord solo trae "Hey Jarvis" en inglés. Para que entienda **"Jarvis"** en español, Whisper (en la GPU) escucha cada frase corta que dices y busca el nombre. Reconoce variantes como "yarvis", "harvis" o "jarbis". Si después del nombre dijiste una orden, la ejecuta de inmediato. Se elige en `ACTIVACION` dentro de `jarvis.py`:
+- `"ambos"` (por defecto): "Jarvis" en español y también "Hey Jarvis".
+- `"espanol"`: solo "Jarvis".
+- `"hey_jarvis"`: solo openWakeWord. Gasta menos GPU, pero solo entiende "Hey Jarvis".
+
+Para interrumpirlo mientras habla se sigue usando "Hey Jarvis".
+
+## Herramientas externas (MCP)
+Jarvis puede conectarse a **servidores MCP**, el estándar abierto que usan Claude y otros asistentes. Cada servidor le agrega herramientas nuevas, y se configuran en **`mcp.local.json`**. Ese archivo se crea solo copiando la plantilla `mcp.json`, lleva tus claves y **nunca se sube a GitHub**.
+
+| Servidor | Estado | Qué le permite |
+|---|---|---|
+| `web` | ✅ activo | Leer páginas web completas ("lee esta página y resúmela") |
+| `spotify` | apagado | Buscar canciones, poner playlists, ver qué suena |
+| `github` | apagado | Tus repositorios, issues y pull requests |
+| `casa` | apagado | Domótica con Home Assistant: luces, enchufes, sensores |
+
+Para activar uno, pon tus datos en `mcp.local.json`, cambia `"activo": false` a `true` y reinicia Jarvis. **Las claves las creas tú**:
+- **Spotify:** entra a [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) y crea una app con *Redirect URI* `http://127.0.0.1:8888/callback`. Copia el *Client ID* y el *Client Secret* en `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`. La primera vez se abrirá el navegador para autorizar.
+- **GitHub:** en [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens), crea un token *fine-grained* con permisos solo sobre los repositorios que quieras. Pégalo después de `Bearer `.
+- **Home Assistant:** en tu Home Assistant agrega la integración **"Model Context Protocol Server"**. Luego, en tu perfil, crea un *token de acceso de larga duración* y pégalo después de `Bearer `. Ajusta la URL si tu servidor no es `homeassistant.local`.
+
+Puedes agregar cualquier otro servidor MCP:
+- **Local:** `"comando"` + `"args"` + `"env"`.
+- **Remoto:** `"url"` + `"headers"`.
+
+Opciones útiles:
+- `"herramientas": [...]` limita qué herramientas carga. Un modelo de 8B se confunde con demasiadas, así que se cargan como máximo 25 por servidor.
+- `"confirmar"`: `"escritura"` (por defecto) pide permiso antes de crear, borrar, enviar o publicar algo; también acepta `"siempre"` o `"nunca"`.
+- `"argumentos_fijos"` fuerza valores en una herramienta, por ejemplo leer páginas completas.
+
 ### Seguridad
-- Los comandos de PowerShell y la creación de archivos **siempre piden tu autorización**.
+- Los comandos de PowerShell, la creación de archivos y las herramientas MCP que modifican cosas **siempre piden tu autorización**.
 - Apagar y reiniciar esperan al menos 1 minuto, así que puedes cancelar.
 - No puede cerrar procesos del sistema, ni a Ollama ni a sí mismo.
 
 ## Arquitectura
 ```
- micrófono → openWakeWord ("Hey Jarvis") → faster-whisper (GPU)
+ micrófono → "Jarvis" (Whisper) / "Hey Jarvis" (openWakeWord) → faster-whisper (GPU)
                                               │
  interfaz (pywebview) ◄─ eventos ─ Núcleo ────┤
                                               ▼
-              Ollama qwen3:8b + 23 herramientas ──► Piper (voz)
-                 │          │           │
-           qwen3-vl:4b   embeddings   DuckDuckGo
-            (visión)    (documentos)   (internet)
+              Ollama qwen3:8b + 23 herramientas + MCP ──► Piper (voz)
+                 │          │           │          │
+           qwen3-vl:4b   embeddings   DuckDuckGo  servidores MCP
+            (visión)    (documentos)   (internet)  (web, Spotify, GitHub, casa)
 ```
 
 | Archivo | Qué es |
@@ -70,10 +102,23 @@ Pon tus PDF, Word, TXT, Markdown o CSV en la carpeta **`documentos/`** y Jarvis 
 | `memoria.py` | Memoria permanente, resumen y filtro de datos sensibles |
 | `documentos.py` | Biblioteca de documentos (búsqueda semántica) |
 | `vision.py` | Ver la pantalla y analizar imágenes |
+| `mcp_cliente.py` + `mcp.json` | Conexión con servidores MCP |
 
 **Agregar una herramienta nueva:** en `herramientas.py`, escribe una función y ponle encima `@herramienta("descripción", parametro=("string", "qué es", True))`. Jarvis la usará solo.
 
-## Modelos (unos 9 GB en total)
+## Modelos (unos 9 GB en total, guardados en `D:\IA LOCAL\modelos`)
+Todo lo descargable vive en la carpeta **`modelos/`** del proyecto, no en C:. Esa carpeta no se sube a GitHub. Contiene:
+- `modelos/ollama`: modelos de Ollama (variable `OLLAMA_MODELS`).
+- `modelos/huggingface`: Whisper (`HF_HOME`).
+- `modelos/pip-cache`: caché de pip (`PIP_CACHE_DIR`).
+
+Los `.bat` fijan esas rutas al arrancar.
+
+**Rendimiento** (ya configurado):
+- Jarvis usa un contexto de 12.288 tokens (`CONTEXTO`). El valor de Ollama por defecto (4.096) no alcanzaba ni para las herramientas.
+- Ollama corre con `OLLAMA_FLASH_ATTENTION=1` y `OLLAMA_KV_CACHE_TYPE=q8_0`, para que el modelo quepa entero en una GPU de 8 GB.
+- Se conecta a `127.0.0.1` y no a `localhost`: en Windows, "localhost" perdía 2 segundos en cada llamada.
+
 | Uso | Modelo |
 |---|---|
 | Cerebro | `qwen3:8b` |
@@ -84,7 +129,7 @@ Pon tus PDF, Word, TXT, Markdown o CSV en la carpeta **`documentos/`** y Jarvis 
 | Activación | openWakeWord `hey_jarvis` |
 
 ## Ajustes (al inicio de `jarvis.py`)
-`MICROFONO`, `UMBRAL_WAKE` (bájalo a 0.3 si no te detecta), `MODELO_WHISPER` (`"medium"` entiende mejor), `MODELO_LLM`, `NOMBRE_USUARIO`, `VELOCIDAD_VOZ`, `BARGE_IN` (interrumpir con "Hey Jarvis").
+`ACTIVACION` (`"ambos"`, `"espanol"` o `"hey_jarvis"`), `MICROFONO`, `UMBRAL_WAKE` (bájalo a 0.3 si "Hey Jarvis" no te detecta), `CONTEXTO`, `MODELO_WHISPER` (`"medium"` entiende mejor), `MODELO_LLM`, `NOMBRE_USUARIO`, `VELOCIDAD_VOZ`, `BARGE_IN` (interrumpir con "Hey Jarvis").
 
 ## Problemas comunes
 - **No me escucha:** abre *Diagnóstico.bat* y habla durante la prueba. Si el pico de sonido sale en 0, el micrófono está en mute. Tu audífono MCHOSE tiene supresión de ruido, así que entrega silencio total cuando nadie habla; eso es normal.
@@ -94,6 +139,7 @@ Pon tus PDF, Word, TXT, Markdown o CSV en la carpeta **`documentos/`** y Jarvis 
 ## Instalación en otro PC
 ```powershell
 winget install Ollama.Ollama
+$env:OLLAMA_MODELS = "$PWD\modelos\ollama"   # descargar los modelos dentro del proyecto
 ollama pull qwen3:8b; ollama pull qwen3-vl:4b; ollama pull qwen3-embedding:0.6b
 py -3.13 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt

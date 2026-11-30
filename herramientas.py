@@ -64,6 +64,13 @@ def esquemas():
     return [e for _, e in HERRAMIENTAS.values()]
 
 
+def registrar_externa(nombre, descripcion, parametros, fn):
+    """Registra una herramienta que viene de fuera (servidores MCP) con su esquema JSON tal cual."""
+    HERRAMIENTAS[nombre] = (fn, {"type": "function",
+                                 "function": {"name": nombre, "description": descripcion,
+                                              "parameters": parametros}})
+
+
 def ejecutar(nombre, args):
     if nombre not in HERRAMIENTAS:
         return f"Error: no existe la herramienta {nombre}."
