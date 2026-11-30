@@ -64,11 +64,11 @@ def emitir(tipo, **datos):
 # =============================================================================
 # CONFIGURACIÓN  -> se edita en config.json (o en la interfaz: botón AJUSTES)
 # =============================================================================
+import config
 from config import CFG
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-OLLAMA_URL     = "http://127.0.0.1:11434/api/chat"   # 127.0.0.1 y no "localhost": en Windows perdía 2 s
 MODELO_LLM     = CFG["modelo_llm"]
 CONTEXTO       = int(CFG["contexto"])            # Ollama trae 4096: no caben ni las herramientas
 CONTEXTO_ESCRITURA = int(CFG["contexto_escritura"])
@@ -311,7 +311,7 @@ class Cerebro:
         if con_herramientas:
             cuerpo["tools"] = herramientas.esquemas()
         texto, buffer, llamadas = "", "", []
-        with requests.post(OLLAMA_URL, json=cuerpo, stream=True, timeout=300) as r:
+        with requests.post(config.ollama("/api/chat"), json=cuerpo, stream=True, timeout=300) as r:
             r.raise_for_status()
             for linea in r.iter_lines():
                 if not linea:
@@ -476,7 +476,7 @@ class Cerebro:
         esquema = {"type": "object", "properties": {"datos": {"type": "array", "items": {"type": "string"}}},
                    "required": ["datos"]}
         try:
-            r = requests.post(OLLAMA_URL, json={
+            r = requests.post(config.ollama("/api/chat"), json={
                 "model": MODELO_LLM, "stream": False, "think": False, "format": esquema,
                 "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": herramientas.ctx_actual()},
                 "messages": [{"role": "user", "content": prompt}]}, timeout=120)
@@ -500,7 +500,7 @@ class Cerebro:
                   f"en tercera persona.\n\nResumen actual:\n{self.memoria.resumen or '(vacío)'}\n\n"
                   f"Conversación nueva a integrar:\n{texto}\n\nResumen actualizado:")
         try:
-            r = requests.post(OLLAMA_URL, json={
+            r = requests.post(config.ollama("/api/chat"), json={
                 "model": MODELO_LLM, "stream": False, "think": False, "keep_alive": "30m",
                 "options": {"temperature": 0.2, "num_ctx": herramientas.ctx_actual()}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
             nuevo = limpiar(r.json()["message"]["content"])
@@ -512,10 +512,17 @@ class Cerebro:
 
     def precargar(self):
         try:
-            requests.post(OLLAMA_URL, json={"model": MODELO_LLM, "messages": [], "keep_alive": "30m",
+            requests.post(config.ollama("/api/chat"), json={"model": MODELO_LLM, "messages": [], "keep_alive": "30m",
                                             "options": {"num_ctx": herramientas.ctx_actual()}}, timeout=120)
         except Exception as e:
-            print(f"  [!] No pude conectar con Ollama: {e}")
+            url = config.ollama("")
+            if CFG.get("modo_cliente"):
+                msg = (f"No pude conectar con el cerebro en el otro PC ({url}). Revisa que ese PC esté encendido, "
+                       f"con el modo servidor activado y en la misma red.")
+            else:
+                msg = f"No pude conectar con Ollama ({url}). Ábrelo desde el menú Inicio o reinicia Jarvis."
+            print(f"  [!] {msg} ({e})")
+            emitir("sistema", texto=msg)
 
 
 # =============================================================================
@@ -537,7 +544,12 @@ class Oido:
         # calentamiento: la primera pasada en la GPU compila y tarda, mejor hacerla ya
         list(self.whisper.transcribe(np.zeros(SR, dtype=np.float32), language="es")[0])
         print(f"  Whisper '{MODELO_WHISPER}' listo en {dispositivo}")
-        self.wake = WakeModel(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        try:
+            self.wake = WakeModel(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        except Exception as e:      # modelo dañado o ausente: seguir solo con "Jarvis" en español
+            print(f"  [!] 'Hey Jarvis' no disponible ({str(e)[:80]}). Uso solo 'Jarvis' en español.")
+            emitir("sistema", texto="'Hey Jarvis' no está disponible; llámame diciendo 'Jarvis'.")
+            self.wake = None
         self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="int16",
                                      blocksize=CHUNK, device=MICROFONO)
         print(f"  Micrófono: {sd.query_devices(self.stream.device)['name']}")
@@ -577,9 +589,10 @@ class Oido:
           "texto..."  -> lo llamaron Y dijo la orden en la misma frase ("Jarvis, abre Spotify")
         """
         self._vaciar()
-        self.wake.reset()
-        usar_oww = ACTIVACION in ("ambos", "hey_jarvis")
-        usar_es = ACTIVACION in ("ambos", "espanol")
+        if self.wake:
+            self.wake.reset()
+        usar_oww = ACTIVACION in ("ambos", "hey_jarvis") and self.wake is not None
+        usar_es = ACTIVACION in ("ambos", "espanol") or self.wake is None
         umbral = max(self.ruido * 2.5, 300)
         dur = CHUNK / SR
         frase, silencio = [], 0.0
@@ -607,7 +620,8 @@ class Oido:
                     continue
                 r = self._detectar_nombre(audio)
                 if r is not None:
-                    self.wake.reset()
+                    if self.wake:
+                        self.wake.reset()
                     return r or True
 
     _NOMBRE = re.compile(r"\b(?:oye|hey|ey|hola|ok|okay)?[\s,]*(?:j|y|h|ch|sh|g|ll)[aá]r?[bv]i[sz]h?\b[\s,.!¿?¡]*",
@@ -837,7 +851,7 @@ class Nucleo:
     def _esperar_hablando(self):
         """Espera a que termine de hablar. Si mientras tanto el usuario dice 'Hey Jarvis'
         (o pulsa Hablar / escribe), lo calla. Devuelve True si fue interrumpido por voz."""
-        if not (self.oido and BARGE_IN):
+        if not (self.oido and BARGE_IN and self.oido.wake):
             self.voz.esperar()
             return False
         self.oido._vaciar()
@@ -946,7 +960,7 @@ def diagnostico():
     print("Diagnóstico de JARVIS\n")
 
     def ollama():
-        tags = requests.get(OLLAMA_URL.replace("/api/chat", "/api/tags"), timeout=5).json()["models"]
+        tags = requests.get(config.ollama("/api/tags"), timeout=5).json()["models"]
         nombres = {m["name"] for m in tags}
         import documentos, vision
         faltan = [m for m in (MODELO_LLM, vision.MODELO_VISION, documentos.MODELO_EMBED) if m not in nombres]

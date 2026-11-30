@@ -215,6 +215,21 @@
         </select>
       </label>
       <label>Micrófono<select id="cfMicrofono"></select></label>
+      <label>Cerebro (dónde corre la IA)
+        <select id="cfCerebro">
+          <option value="local">Este PC</option>
+          <option value="cliente">Otro PC de la casa (modo servidor)</option>
+        </select>
+      </label>
+      <div id="bloqueServidor" style="display:none">
+        <label>IP del PC servidor
+          <span style="display:flex; gap:8px; margin-top:5px">
+            <input id="cfServidor" type="text" placeholder="ej: 192.168.1.156" autocomplete="off" style="margin-top:0">
+            <button class="btn" id="btnProbarServidor" type="button" style="height:40px">Probar</button>
+          </span>
+        </label>
+        <p class="nota-cfg" id="estadoServidor" style="color: var(--muted)"></p>
+      </div>
       <label class="fila"><input id="cfVoz" type="checkbox"> Responder también con voz</label>
       <label class="fila"><input id="cfControl" type="checkbox"> Permitir que controle el mouse y el teclado (siempre pide permiso antes)</label>
       <p class="nota-cfg" id="notaReinicio"></p>
@@ -503,10 +518,23 @@ async function abrirAjustes(primeraVez) {
     o.value = m.id === null ? "" : String(m.id); o.textContent = m.nombre; sel.appendChild(o);
   }
   sel.value = c.microfono === null || c.microfono === undefined ? "" : String(c.microfono);
+  $("cfCerebro").value = c.modo_cliente ? "cliente" : "local";
+  $("cfServidor").value = c.modo_cliente ? (c.ollama_url || "").replace(/^https?:\/\//, "").replace(/:11434\/?$/, "") : "";
+  $("bloqueServidor").style.display = c.modo_cliente ? "" : "none";
+  $("estadoServidor").textContent = ""; servidorProbado = null;
   $("veloAjustes").classList.add("visible");
   setTimeout(() => $("cfNombre").focus(), 50);
 }
 $("chipAjustes").onclick = () => abrirAjustes(false);
+let servidorProbado = null;
+$("cfCerebro").onchange = () => { $("bloqueServidor").style.display = $("cfCerebro").value === "cliente" ? "" : "none"; };
+$("btnProbarServidor").onclick = async () => {
+  $("estadoServidor").style.color = "var(--muted)"; $("estadoServidor").textContent = "Probando…";
+  const r = await api().probar_servidor($("cfServidor").value);
+  servidorProbado = r.ok ? r : null;
+  $("estadoServidor").style.color = r.ok ? "var(--green)" : "var(--red)";
+  $("estadoServidor").textContent = r.ok ? r.mensaje : r.error;
+};
 $("btnCancelarAjustes").onclick = () => $("veloAjustes").classList.remove("visible");
 $("btnGuardarAjustes").onclick = async () => {
   const mic = $("cfMicrofono").value;
@@ -518,6 +546,18 @@ $("btnGuardarAjustes").onclick = async () => {
     voz_activa: $("cfVoz").checked,
     control_pc: $("cfControl").checked,
   };
+  if ($("cfCerebro").value === "cliente") {
+    if (!servidorProbado) {      // probar antes de guardar
+      $("btnProbarServidor").click(); await new Promise(r => setTimeout(r, 1500));
+      if (!servidorProbado) { $("notaReinicio").textContent = "Primero conecta con el PC servidor (botón Probar)."; return; }
+    }
+    Object.assign(cambios, { modo_cliente: true, ollama_url: servidorProbado.url,
+                             modelo_llm: servidorProbado.modelo_llm });
+    if (servidorProbado.modelo_vision) cambios.modelo_vision = servidorProbado.modelo_vision;
+    if (servidorProbado.modelo_embed) cambios.modelo_embed = servidorProbado.modelo_embed;
+  } else {
+    Object.assign(cambios, { modo_cliente: false, ollama_url: "http://127.0.0.1:11434" });
+  }
   const r = await api().guardar_config(cambios);
   vozActiva = cambios.voz_activa; $("btnVoz").classList.toggle("apagado", !vozActiva);
   $("ondas").style.display = vozActiva ? "" : "none";

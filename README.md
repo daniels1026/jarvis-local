@@ -36,6 +36,30 @@ Para desinstalar, borra la carpeta y el acceso directo.
 
 ---
 
+## 🏠 Usar Jarvis desde otro PC de la casa (un PC hace de servidor)
+Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "cerebro" sin tener GPU:
+- **En el otro PC** (el cliente) corren la ventana, la voz, el oído, las herramientas y **sus propios archivos**.
+- **En el servidor** solo se procesa la IA (Ollama).
+
+**En el PC servidor (el que tiene la tarjeta de video):**
+1. Instala Jarvis normalmente.
+2. Si Windows tiene esa red como **Pública**, cámbiala a **Privada**: *Configuración → Red e Internet → tu red → Tipo de perfil de red → Privada*. Así la regla solo abre la red de la casa.
+3. Doble clic en **`Activar modo servidor.bat`**. Windows pedirá permiso de administrador **solo para crear la regla del firewall**: acepta.
+4. Anota la IP que muestra al final (ej: `192.168.1.156`).
+
+**En el PC cliente:**
+1. Descarga el proyecto y ejecuta `Instalar.bat`. Si no tiene tarjeta de video, el instalador pregunta si quieres usar el cerebro de otro PC: responde **s** y escribe la IP del servidor. También puedes ejecutar `powershell -ExecutionPolicy Bypass -File instalar.ps1 -Servidor 192.168.1.156`. En este modo **no se descargan los modelos grandes**, solo la voz y el oído (unos 2 GB).
+2. O bien, en un Jarvis ya instalado: **AJUSTES → Cerebro → Otro PC de la casa**, escribe la IP y pulsa **Probar**.
+
+**Ten en cuenta:**
+- El servidor debe estar **encendido**, con Ollama abierto.
+- **Comparten la tarjeta de video.** Si alguien juega en el servidor, Jarvis irá más lento, y atiende una petición a la vez.
+- Las conversaciones viajan por la red de la casa hasta el servidor, pero **no se guardan allá**: la memoria y los documentos quedan en el PC de cada uno.
+- ⚠️ **Ollama no tiene contraseña.** La regla del firewall solo permite la red local. **Nunca abras el puerto 11434 en el router** ni lo expongas a internet.
+- Para dejar de compartir: **`Desactivar modo servidor.bat`**.
+
+---
+
 ## Cómo se usa
 
 | Archivo | Qué hace |

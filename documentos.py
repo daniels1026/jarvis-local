@@ -19,7 +19,7 @@ import requests
 BASE = os.path.dirname(os.path.abspath(__file__))
 CARPETA = os.path.join(BASE, "documentos")
 INDICE = os.path.join(BASE, "documentos_indice")      # .npz (vectores) + .json (textos)
-OLLAMA_EMBED = "http://127.0.0.1:11434/api/embed"
+import config
 from config import CFG
 MODELO_EMBED = CFG["modelo_embed"]
 EXTENSIONES = {".pdf", ".docx", ".txt", ".md", ".csv", ".json", ".py", ".html", ".htm", ".rtf", ".log"}
@@ -76,7 +76,7 @@ def trocear(texto, tam=TAM_TROZO, solape=SOLAPE):
 def _embeddings(textos):
     vecs = []
     for k in range(0, len(textos), 32):
-        r = requests.post(OLLAMA_EMBED, json={"model": MODELO_EMBED, "input": textos[k:k + 32],
+        r = requests.post(config.ollama("/api/embed"), json={"model": MODELO_EMBED, "input": textos[k:k + 32],
                                               "keep_alive": "10m"}, timeout=600)
         r.raise_for_status()
         vecs += r.json()["embeddings"]

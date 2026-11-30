@@ -25,12 +25,12 @@ from datetime import datetime
 import requests
 
 import herramientas as H
+import config
 from config import CFG
 from herramientas import herramienta
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 BITACORA = os.path.join(BASE, "bitacora_pc.txt")
-OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 LADO = 1280                      # la captura se reduce a este ancho para el modelo
 
 _TAREA_PROHIBIDA = re.compile(r"contrase|password|clave|pin\b|tarjeta|cvv|c[oó]digo de seguridad|pago|pagar|"
@@ -94,7 +94,7 @@ def _decidir(tarea, historial, img_b64):
               "Responde SIEMPRE con x, y (usa 0 si la acción no necesita posición), texto (vacío si no aplica) "
               "y razon de máximo 12 palabras.")
     for intento in range(2):
-        r = requests.post(OLLAMA_URL, json={
+        r = requests.post(config.ollama("/api/chat"), json={
             "model": CFG["modelo_vision"], "stream": False, "think": False, "keep_alive": "5m", "format": ESQUEMA,
             "options": {"temperature": 0.1 + 0.3 * intento, "num_ctx": 8192, "num_predict": 1500},
             "messages": [{"role": "user", "content": prompt, "images": [img_b64]}]}, timeout=300)

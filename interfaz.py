@@ -109,6 +109,30 @@ class Api:
                 lista.append({"id": i, "nombre": d["name"]})
         return lista
 
+    def probar_servidor(self, direccion):
+        """Prueba la conexión con el cerebro de otro PC. Devuelve modelos sugeridos si responde."""
+        import requests
+        d = (direccion or "").strip()
+        if not d:
+            return {"ok": False, "error": "Escribe la IP del otro PC (ej: 192.168.1.156)."}
+        viejo = config.CFG.get("ollama_url")
+        config.CFG["ollama_url"] = d
+        url = config.ollama("")
+        config.CFG["ollama_url"] = viejo
+        try:
+            nombres = [m["name"] for m in requests.get(url + "/api/tags", timeout=5).json().get("models", [])]
+        except Exception:
+            return {"ok": False, "error": f"No responde {url}. En ese PC ejecuta 'Activar modo servidor.bat' y "
+                                          "revisa que ambos estén en la misma red."}
+        llm = next((m for m in ("qwen3:14b", "qwen3:8b", "qwen3:4b", "qwen3:1.7b") if m in nombres), None)
+        vis = next((m for m in nombres if m.startswith("qwen3-vl") and "instruct" in m),
+                   next((m for m in nombres if m.startswith("qwen3-vl")), None))
+        emb = next((m for m in nombres if "embedding" in m), None)
+        if not llm:
+            return {"ok": False, "error": "Ese PC responde, pero no tiene modelos qwen3 instalados."}
+        return {"ok": True, "url": url, "modelo_llm": llm, "modelo_vision": vis, "modelo_embed": emb,
+                "mensaje": f"Conectado a {url}: cerebro {llm}."}
+
     def guardar_config(self, cambios):
         """Guarda; devuelve si hace falta reiniciar para que todo se aplique."""
         antes = dict(config.CFG)

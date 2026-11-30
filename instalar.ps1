@@ -8,7 +8,10 @@
 param(
     [switch]$SinModelos,        # no descargar modelos de Ollama (para pruebas)
     [switch]$SinAccesoDirecto,  # no crear el acceso directo del escritorio
-    [switch]$SinDiagnostico     # no correr el diagnóstico al final
+    [switch]$SinDiagnostico,    # no correr el diagnóstico al final
+    [switch]$Cliente,           # usar el cerebro de OTRO PC de la casa (este PC no necesita tarjeta de video)
+    [string]$Servidor = "",     # IP del PC servidor, ej: 192.168.1.156
+    [switch]$Local              # forzar cerebro propio (no preguntar)
 )
 
 $ErrorActionPreference = "Stop"
@@ -55,6 +58,32 @@ else {
     $vis = "qwen3-vl:2b-instruct"; $whisper = "base"; $ctx = 8192
 }
 $embed = "qwen3-embedding:0.6b"
+
+# ---- ¿cerebro propio o el de otro PC de la casa (modo cliente)? ----
+if (-not $Cliente -and -not $Local -and -not $Servidor -and $vramMB -lt 4000) {
+    Write-Host "`n    Este PC no tiene una tarjeta de video adecuada. Si en la casa hay otro PC con Jarvis en" -ForegroundColor Yellow
+    Write-Host "    'modo servidor', este puede usar su cerebro (mucho más rápido)." -ForegroundColor Yellow
+    $r = Read-Host "    ¿Usar el cerebro de otro PC de la casa? (s/n)"
+    if ($r -match "^[sS]") { $Cliente = $true }
+}
+if ($Servidor) { $Cliente = $true }
+$ollamaUrl = "http://127.0.0.1:11434"
+if ($Cliente) {
+    if (-not $Servidor) { $Servidor = Read-Host "    Escribe la IP del PC servidor (la muestra 'Activar modo servidor.bat', ej: 192.168.1.156)" }
+    $ollamaUrl = if ($Servidor -match "^https?://") { $Servidor.TrimEnd("/") } else { "http://$($Servidor.Trim()):11434" }
+    try { $tags = Invoke-RestMethod "$ollamaUrl/api/tags" -TimeoutSec 6 }
+    catch { Falla "No pude conectar con $ollamaUrl. En el otro PC ejecuta 'Activar modo servidor.bat' y revisa que ambos estén en la misma red." }
+    $hay = @($tags.models | ForEach-Object { $_.name })
+    $llm = @("qwen3:14b", "qwen3:8b", "qwen3:4b", "qwen3:1.7b") | Where-Object { $hay -contains $_ } | Select-Object -First 1
+    $vis = @($hay | Where-Object { $_ -like "qwen3-vl*instruct*" }) + @($hay | Where-Object { $_ -like "qwen3-vl*" }) | Select-Object -First 1
+    $emb = $hay | Where-Object { $_ -like "*embedding*" } | Select-Object -First 1
+    if (-not $llm) { Falla "El servidor no tiene ningún modelo qwen3. Instala Jarvis completo en ese PC primero." }
+    if ($vis) { } else { $vis = "qwen3-vl:4b-instruct" }
+    if ($emb) { $embed = $emb }
+    if ($vramMB -lt 4000) { $whisper = "base" }
+    $SinModelos = $true
+    Bien "Modo cliente: el cerebro está en $ollamaUrl ($llm). Este PC solo pone la voz, el oído y tus archivos."
+}
 Bien "Modelos elegidos: cerebro $llm, visión $vis, oído whisper-$whisper"
 
 # rutas de descargas: todo dentro del proyecto (salvo que ya existan en otro lado)
@@ -101,6 +130,7 @@ Bien "Python: $py"
 # -----------------------------------------------------------------------------
 Paso "3/8  Ollama (el motor que corre los modelos)"
 # -----------------------------------------------------------------------------
+if ($Cliente) { Bien "Modo cliente: no hace falta Ollama en este PC" } else {
 $ollama = $null
 foreach ($c in "$Raiz\programas\Ollama\ollama.exe", "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") {
     if (Test-Path $c) { $ollama = $c; break }
@@ -120,6 +150,7 @@ if (-not (OllamaVivo)) {
 }
 if (-not (OllamaVivo)) { Falla "Ollama no arrancó." }
 Bien "Ollama en marcha"
+}
 
 # -----------------------------------------------------------------------------
 Paso "4/8  Entorno de Python y librerías (unos minutos)"
@@ -153,7 +184,25 @@ Paso "6/8  Voz en español, palabra de activación y oído"
 if (-not (Test-Path "$Raiz\voces\es_MX-claude-high.onnx")) {
     & $vpy -m piper.download_voices es_MX-claude-high --data-dir "$Raiz\voces"
 }
-& $vpy -c "import openwakeword; openwakeword.utils.download_models(['hey_jarvis'])"
+# modelos de "Hey Jarvis": a veces GitHub devuelve una página de error en vez del archivo -> verificar y reintentar
+$oww = @"
+import os, time, openwakeword
+d = os.path.join(os.path.dirname(openwakeword.__file__), "resources", "models")
+for intento in range(4):
+    if os.path.isdir(d):
+        for f in os.listdir(d):
+            if os.path.getsize(os.path.join(d, f)) < 50000:
+                os.remove(os.path.join(d, f))          # archivo dañado (página de error)
+    ok = os.path.isdir(d) and os.path.exists(os.path.join(d, "hey_jarvis_v0.1.onnx")) and         all(os.path.getsize(os.path.join(d, f)) >= 50000 for f in os.listdir(d))
+    if ok:
+        print("    modelos de activación verificados")
+        break
+    openwakeword.utils.download_models(["hey_jarvis"])
+    time.sleep(2)
+else:
+    print("    AVISO: no se pudo descargar 'Hey Jarvis'; Jarvis usará solo 'Jarvis' en español")
+"@
+$oww | & $vpy -
 & $vpy -c "from faster_whisper import WhisperModel; WhisperModel('$whisper', device='cpu', compute_type='int8')"
 Bien "Voz, activación y Whisper listos"
 
@@ -161,10 +210,12 @@ Bien "Voz, activación y Whisper listos"
 Paso "7/8  Configuración"
 # -----------------------------------------------------------------------------
 $dispositivo = if ($vramMB -ge 4000) { "auto" } else { "cpu" }
+$modoCliente = if ($Cliente) { "True" } else { "False" }
 $cfg = @"
 import config
 c = config.guardar({"modelo_llm": "$llm", "modelo_vision": "$vis", "modelo_embed": "$embed",
-                    "modelo_whisper": "$whisper", "whisper_dispositivo": "$dispositivo", "contexto": $ctx})
+                    "modelo_whisper": "$whisper", "whisper_dispositivo": "$dispositivo", "contexto": $ctx,
+                    "ollama_url": "$ollamaUrl", "modo_cliente": $modoCliente})
 print("    config.json listo (nombre y trato se piden al abrir Jarvis)")
 "@
 $cfg | & $vpy -

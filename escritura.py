@@ -18,11 +18,11 @@ from difflib import SequenceMatcher
 import requests
 
 import herramientas as H
+import config
 from config import CFG
 from herramientas import herramienta
 
 CARPETA_DOCS = os.path.join(os.path.expanduser("~"), "Documents", "Jarvis")
-OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 ESTILO_TITULO = re.compile(r"^(Heading|Título|Titulo|Title)\s*(\d*)", re.I)
 
 
@@ -245,7 +245,7 @@ def word_revisar_seccion(ruta, seccion, enfoque="todo"):
               "problema y una propuesta de corrección. Máximo 15 observaciones, las más importantes primero. "
               "No inventes referencias ni datos: si algo necesita cita, di 'necesita cita' sin proponer autores.\n\n"
               f"TEXTO:\n{texto}")
-    r = requests.post(OLLAMA_URL, json={
+    r = requests.post(config.ollama("/api/chat"), json={
         "model": CFG["modelo_llm"], "stream": False, "think": False, "keep_alive": "30m",
         "options": {"temperature": 0.2, "num_ctx": int(H.ctx_actual())},
         "messages": [{"role": "user", "content": prompt}]}, timeout=600)

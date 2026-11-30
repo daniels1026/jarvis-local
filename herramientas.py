@@ -619,6 +619,11 @@ def _eval(n):
              expresion=("string", "Expresión, ej: 1350000*12, (45/60)*100, sqrt(144), 2^10", True))
 def calculadora(expresion):
     limpia = expresion.replace("^", "**").replace("×", "*").replace("÷", "/")
+    # porcentajes: "15% de 80000", "15 por ciento de 80000", "15%" -> fracciones
+    limpia = re.sub(r"([\d.,]+)\s*([+-])\s*([\d.,]+)\s*(?:%|por\s*ciento)", r"(\1*(1\2\3/100))", limpia, flags=re.I)
+    limpia = re.sub(r"([\d.,]+)\s*(?:%|por\s*ciento)\s*(?:de|del)\s*([\d.,]+)", r"(\1/100*\2)", limpia, flags=re.I)
+    limpia = re.sub(r"([\d.,]+)\s*(?:%|por\s*ciento)", r"(\1/100)", limpia, flags=re.I)
+    limpia = re.sub(r"(?i)\bpor\b", "*", limpia).replace(" de ", "*")
     limpia = re.sub(r"(?<=\d)\s*x\s*(?=\d)", "*", limpia)          # 15 x 23
     limpia = re.sub(r"(\d)[.,](\d{3})(?=[.,]\d{3}|\D|$)", r"\1\2", limpia)   # 1.350.000 / 1,350,000
     limpia = re.sub(r"(\d)[.,](\d{3})(?=[.,]\d{3}|\D|$)", r"\1\2", limpia)

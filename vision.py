@@ -7,7 +7,7 @@ import os
 import requests
 from PIL import Image
 
-OLLAMA_CHAT = "http://127.0.0.1:11434/api/chat"
+import config
 from config import CFG
 MODELO_VISION = CFG["modelo_vision"]
 LADO_MAX = 1600
@@ -55,7 +55,7 @@ def preguntar(img, pregunta):
             cuerpo["think"] = think
         else:
             cuerpo.pop("think", None)
-        r = requests.post(OLLAMA_CHAT, json=cuerpo, timeout=300)
+        r = requests.post(config.ollama("/api/chat"), json=cuerpo, timeout=300)
         if r.ok:
             return r.json()["message"]["content"].strip()
     r.raise_for_status()

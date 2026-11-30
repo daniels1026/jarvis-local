@@ -18,6 +18,10 @@ POR_DEFECTO = {
     "trato": "señor",              # cómo lo llama JARVIS: "señor", "señora", su nombre, "jefe"...
     "idioma": "es",
 
+    # dónde corre el "cerebro" (Ollama): este PC, u otro PC de la casa que hace de servidor
+    "ollama_url": "http://127.0.0.1:11434",
+    "modo_cliente": False,         # True = este PC usa el cerebro de otro PC (no necesita GPU)
+
     # modelos (el instalador los elige según la tarjeta de video)
     "modelo_llm": "qwen3:8b",
     "modelo_vision": "qwen3-vl:4b-instruct",
@@ -79,6 +83,17 @@ CFG = {}
 CFG.update(cargar())
 
 # lo que solo se aplica al reiniciar (el resto, como el trato o la voz, cambia al momento)
-REQUIERE_REINICIO = {"modelo_llm", "modelo_vision", "modelo_embed", "contexto", "modelo_whisper",
+REQUIERE_REINICIO = {"ollama_url", "modo_cliente", "modelo_llm", "modelo_vision", "modelo_embed", "contexto", "modelo_whisper",
                      "whisper_dispositivo", "voz_piper", "velocidad_voz", "microfono", "activacion",
                      "umbral_wake", "barge_in"}
+
+
+def ollama(ruta="/api/chat"):
+    """URL completa de la API de Ollama según la configuración (este PC u otro de la red)."""
+    base = (CFG.get("ollama_url") or "http://127.0.0.1:11434").rstrip("/")
+    base = base.replace("://localhost", "://127.0.0.1")      # en Windows "localhost" perdía 2 s por llamada
+    if not base.startswith("http"):
+        base = "http://" + base
+    if base.count(":") == 1:                                  # sin puerto -> el de Ollama
+        base += ":11434"
+    return base + ruta
