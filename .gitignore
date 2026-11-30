@@ -1,0 +1,22 @@
+# entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+
+# modelos descargables (ver LEEME: piper.download_voices)
+voces/*.onnx
+voces/*.onnx.json
+
+# DATOS PERSONALES: nunca subir
+memoria.json
+memoria.json.tmp
+documentos/*
+!documentos/LEEME.txt
+documentos_indice.json
+documentos_indice.npz
+jarvis_log.txt
+JARVIS/jarvis_log.txt
+
+# modelos grandes de Kokoro (tu Jarvis anterior): se descargan aparte
+JARVIS/*.onnx
+JARVIS/*.bin

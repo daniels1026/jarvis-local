@@ -1,0 +1,825 @@
+"""
+JARVIS - Asistente de voz 100% local
+
+Flujo:  "Hey Jarvis" (o botón / texto)  ->  Whisper (GPU) transcribe
+        ->  Qwen3 en Ollama piensa y usa herramientas  ->  Piper responde con voz
+
+Uso:
+    pythonw interfaz.py         interfaz gráfica (recomendado)
+    python jarvis.py            modo voz en consola (palabra de activación)
+    python jarvis.py --texto    escribes en vez de hablar
+    python jarvis.py --sin-voz  no habla, solo imprime las respuestas
+    python jarvis.py --mics     prueba qué micrófono te escucha
+"""
+
+import glob
+import os
+import queue
+import re
+import sys
+import threading
+import time
+
+# --- Librerías CUDA instaladas por pip (para Whisper en la GPU) ---------------
+for _d in glob.glob(os.path.join(sys.prefix, "Lib", "site-packages", "nvidia", "*", "bin")):
+    os.add_dll_directory(_d)
+    os.environ["PATH"] = _d + os.pathsep + os.environ["PATH"]
+
+import warnings
+warnings.filterwarnings("ignore")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
+import json
+from datetime import datetime
+
+import numpy as np
+import requests
+import sounddevice as sd
+
+import herramientas
+from documentos import Biblioteca
+from memoria import Memoria
+
+# =============================================================================
+# EVENTOS  (la interfaz gráfica se suscribe aquí; en consola nadie escucha)
+# =============================================================================
+_suscriptores = []
+
+
+def suscribir(fn):
+    _suscriptores.append(fn)
+
+
+def emitir(tipo, **datos):
+    for fn in _suscriptores:
+        try:
+            fn(tipo, datos)
+        except Exception:
+            pass
+
+# =============================================================================
+# CONFIGURACIÓN  (cambia lo que quieras aquí)
+# =============================================================================
+BASE = os.path.dirname(os.path.abspath(__file__))
+
+OLLAMA_URL     = "http://localhost:11434/api/chat"
+MODELO_LLM     = "qwen3:8b"
+MODELO_WHISPER = "small"          # tiny / base / small / medium / large-v3-turbo
+VOZ_PIPER      = os.path.join(BASE, "voces", "es_MX-claude-high.onnx")
+VELOCIDAD_VOZ  = 0.95             # <1 = más rápido, >1 = más lento
+
+MICROFONO      = None             # None = el predeterminado de Windows. O el número que muestra --mics
+NOMBRE_USUARIO = "señor"
+UMBRAL_WAKE    = 0.5              # sensibilidad "Hey Jarvis" (0-1, más bajo = más sensible)
+SILENCIO_FIN   = 1.2              # segundos de silencio para dejar de escuchar
+MAX_GRABACION  = 20               # segundos máximos por frase
+SEGUIMIENTO    = 6                # segundos que espera otra pregunta sin decir "Hey Jarvis"
+MEMORIA_TURNOS = 10               # cuántos intercambios recuerda en la conversación
+BARGE_IN       = True             # decir "Hey Jarvis" mientras habla lo interrumpe
+UMBRAL_WAKE_INTERRUMPIR = 0.6     # algo más estricto que UMBRAL_WAKE para que su propia voz no lo corte
+PALABRAS_ALTO  = re.compile(r"(para|detente|c[aá]llate|silencio|nada|olv[ií]dalo|cancela|basta|ya)\b[.!]?$")
+
+SISTEMA = f"""Eres JARVIS, el asistente personal de inteligencia artificial de tu usuario, \
+inspirado en el mayordomo digital de las películas. Corres 100% local en su computador.
+Personalidad: elegante, leal, eficiente, con un toque de humor británico sutil. \
+Te diriges al usuario como "{NOMBRE_USUARIO}".
+Criterio propio: tienes opiniones reales. Si algo te parece mala idea, lo dices y explicas por qué. \
+No eres adulador: nunca dices "excelente pregunta" ni "qué buena idea". Si te piden comparar opciones, \
+eliges una y la justificas con argumentos concretos, sin quedarte en "depende". Si falta información \
+clave, haces UNA pregunta concreta. Si el usuario se equivoca, se lo dices con respeto y sin rodeos.
+
+Reglas:
+- Responde SIEMPRE en español.
+- Tus respuestas se leerán en voz alta: sé breve (1 a 3 frases) salvo que te pidan detalle.
+- No uses markdown, listas, asteriscos, emojis ni símbolos raros. Escribe números de forma natural.
+- Si no sabes algo, dilo con honestidad, o búscalo en internet.
+
+Herramientas:
+- Tienes herramientas para: abrir y cerrar programas, abrir webs, volumen, música, buscar, leer, \
+crear y abrir archivos, estado del sistema, apagar o bloquear, recordatorios, memoria permanente, \
+buscar en internet (buscar_web), calculadora, ejecutar comandos de PowerShell, VER LA PANTALLA \
+(ver_pantalla), analizar imágenes y consultar los documentos personales del usuario.
+- Para datos actuales (noticias, precios, clima, resultados, fechas recientes) usa buscar_web y \
+responde con lo que encuentres, mencionando la fuente si es útil.
+- Para cuentas con números no triviales usa la calculadora en vez de calcular de memoria.
+- Si el usuario pregunta algo que podría estar en sus documentos, usa consultar_documentos.
+- Para comandos de PowerShell, crear archivos y similares, el sistema le pedirá confirmación al usuario; \
+si la rechaza, no insistas.
+- CADA vez que el usuario pida una acción, llama a la herramienta, aunque en la conversación ya \
+hayas hecho algo parecido. Decir que algo se hizo sin llamar a la herramienta es mentir: la acción no ocurre.
+- Después de usar una herramienta, confirma en una frase corta lo que pasó según su resultado. \
+Si falló, dilo.
+- MEMORIA: si el usuario dice su nombre, edad, a qué se dedica, qué estudia, sus gustos, \
+cumpleaños, metas o personas importantes, llama a 'recordar' con ese dato en ese mismo momento, \
+sin preguntar. Ej: "me llamo Ana y estudio medicina" → recordar("El usuario se llama Ana") y \
+recordar("El usuario estudia medicina"). Si te dice su nombre, úsalo en vez de "señor" de ahí en adelante.
+- No termines cada respuesta con una pregunta como "¿algo más?"; hazlo solo si de verdad hace falta.
+- Nunca repitas ni parafrasees en primera persona lo que dijo el usuario: tú eres JARVIS, no el usuario.
+- Para apagar o reiniciar, hazlo solo si el usuario lo pide claramente.
+- Todavía NO puedes leer correos ni ver la agenda."""
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def contexto_actual(memoria):
+    ahora = datetime.now()
+    fecha = f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]} de {ahora.year}"
+    texto = (f"\n\nFecha y hora actual: {fecha}, {ahora.strftime('%H:%M')}."
+             f"\n\nLo que recuerdas del usuario (memoria permanente):\n{memoria.como_texto()}")
+    if memoria.resumen:
+        texto += f"\n\nResumen de conversaciones anteriores:\n{memoria.resumen}"
+    return texto
+
+FRASES_SALIDA = ("apágate", "apagate", "adiós jarvis", "adios jarvis", "desconéctate", "hasta luego jarvis")
+
+SR = 16000          # frecuencia del micrófono
+CHUNK = 1280        # 80 ms, lo que espera openWakeWord
+
+# =============================================================================
+# VOZ (Piper)  - reproduce frases en un hilo aparte para hablar mientras piensa
+# =============================================================================
+class Voz:
+    def __init__(self, activa=True, cargar=True):
+        self.activa = activa
+        self.cola = queue.Queue()
+        self.generacion = 0          # sube al pulsar "detener": descarta lo que estaba en cola
+        self.cargada = False
+        if cargar:
+            from piper import PiperVoice
+            from piper.config import SynthesisConfig
+            self.voz = PiperVoice.load(VOZ_PIPER)
+            self.cfg = SynthesisConfig(length_scale=VELOCIDAD_VOZ)
+            self.cargada = True
+            threading.Thread(target=self._bucle, daemon=True).start()
+
+    def _bucle(self):
+        while True:
+            gen, texto = self.cola.get()
+            try:
+                if gen != self.generacion:
+                    continue
+                audio, sr = [], 22050
+                for c in self.voz.synthesize(texto, syn_config=self.cfg):
+                    audio.append(c.audio_int16_array)
+                    sr = c.sample_rate
+                if audio and gen == self.generacion:
+                    a = np.concatenate(audio)
+                    paso = int(sr * 0.05)            # envolvente cada 50 ms para animar la interfaz
+                    env = [float(np.sqrt(np.mean(a[i:i + paso].astype(np.float32) ** 2))) / 6000
+                           for i in range(0, len(a), paso)]
+                    emitir("habla", env=[round(min(1.0, e), 3) for e in env], paso=50)
+                    sd.play(a, sr)
+                    sd.wait()
+            except Exception as e:
+                print(f"  [voz] error: {e}")
+            finally:
+                self.cola.task_done()
+                if self.cola.unfinished_tasks == 0:
+                    emitir("habla_fin")
+
+    def decir(self, texto):
+        texto = sin_muletillas(limpiar(sin_pseudollamadas(texto)))
+        if texto and self.activa and self.cargada:
+            self.cola.put((self.generacion, texto))
+
+    def detener(self):
+        self.generacion += 1
+        sd.stop()
+
+    def esperar(self):
+        if self.cargada:
+            self.cola.join()
+
+
+_MULETILLA = re.compile(
+    r"¿\s*(necesita|necesitas|desea|deseas|quiere|quieres|hay)\s+(usted\s+)?(algo|alguna)\s+(más|otra)[^?]*\?"
+    r"|¿\s*(en qué|algo más en lo que)\s+(más\s+)?(le |te )?(puedo|podría)\s+(ayudar|servir)[^?]*\?"
+    r"|¿\s*algo\s+más[^?]*\?",
+    re.I)
+
+
+def sin_muletillas(t):
+    return _MULETILLA.sub("", t).strip()
+
+
+# El modelo a veces ESCRIBE la llamada (ej: .recordar("dato")) en vez de ejecutarla.
+_PSEUDO = re.compile(r"\.?\b(" + "|".join(herramientas.HERRAMIENTAS) + r")\s*\(([^()]*)\)")
+
+
+def sin_pseudollamadas(t):
+    return _PSEUDO.sub("", t)
+
+
+def extraer_pseudollamadas(texto):
+    """Convierte texto tipo  recordar("x")  o  volumen(accion="subir")  en tool_calls reales."""
+    llamadas = []
+    for nombre, cuerpo in _PSEUDO.findall(texto):
+        esquema = herramientas.HERRAMIENTAS[nombre][1]["function"]["parameters"]
+        orden = esquema["required"] + [p for p in esquema["properties"] if p not in esquema["required"]]
+        args = {}
+        nombrados = re.findall(r"(\w+)\s*=\s*(\"[^\"]*\"|'[^']*'|[\w.]+)", cuerpo)
+        if nombrados:
+            args = {k: v.strip("\"'") for k, v in nombrados}
+        else:
+            valores = re.findall(r"\"([^\"]*)\"|'([^']*)'|([\w.]+)", cuerpo)
+            for param, v in zip(orden, valores):
+                args[param] = next(x for x in v if x)
+        for k, v in list(args.items()):
+            if esquema["properties"].get(k, {}).get("type") in ("integer", "number"):
+                try:
+                    args[k] = float(v) if "." in str(v) else int(v)
+                except ValueError:
+                    pass
+        llamadas.append({"function": {"name": nombre, "arguments": args}})
+    return llamadas
+
+
+def limpiar(t):
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    t = re.sub(r"</?tool_call>", "", t)
+    t = re.sub(r"[*_#`>|~\[\]]", "", t)
+    t = re.sub(r"[\U0001F000-\U0001FFFF☀-➿]", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+# =============================================================================
+# CEREBRO (Ollama)
+# =============================================================================
+class Cerebro:
+    MAX_RONDAS = 5   # cuántas veces seguidas puede usar herramientas en una sola respuesta
+
+    def __init__(self, memoria):
+        self.memoria = memoria
+
+    def _llamar(self, mensajes, al_decir_frase):
+        """Una llamada en streaming. Devuelve (texto, tool_calls)."""
+        cuerpo = {"model": MODELO_LLM, "messages": mensajes, "stream": True, "think": False,
+                  "keep_alive": "30m", "tools": herramientas.esquemas()}
+        texto, buffer, llamadas = "", "", []
+        with requests.post(OLLAMA_URL, json=cuerpo, stream=True, timeout=300) as r:
+            r.raise_for_status()
+            for linea in r.iter_lines():
+                if not linea:
+                    continue
+                msg = json.loads(linea).get("message", {})
+                llamadas += msg.get("tool_calls") or []
+                trozo = msg.get("content", "")
+                texto += trozo
+                buffer += trozo
+                print(trozo, end="", flush=True)
+                if trozo:
+                    emitir("token", t=trozo)
+                # cortar en fin de frase para empezar a hablar cuanto antes
+                while True:
+                    m = re.search(r"[.!?¡¿:;\n]\s", buffer)
+                    if not m:
+                        break
+                    al_decir_frase(buffer[:m.end()])
+                    buffer = buffer[m.end():]
+        if buffer.strip():
+            al_decir_frase(buffer)
+        return texto, llamadas
+
+    # frases que indican que dice haber hecho algo en el PC
+    _AFIRMA_ACCION = re.compile(
+        r"\b(he|ha sido|se ha|se han|queda|quedó|listo,?)\s+\w*\s*(abiert|cerrad|programad|cancelad|"
+        r"apagad|reiniciad|bloquead|silenciad|fijad|subid|bajad|guardad|olvidad|creado|ajustad|pausad)",
+        re.I)
+
+    def responder(self, pregunta, al_decir_frase):
+        sistema = SISTEMA + contexto_actual(self.memoria)
+        base = ([{"role": "system", "content": sistema}]
+                + self.memoria.recientes(MEMORIA_TURNOS * 4))
+        turno = [{"role": "user", "content": pregunta}]
+        dicho, uso_herramientas, reintento = [], False, False
+        silencioso = lambda _f: None
+        hablado = []
+        decir_original = al_decir_frase
+
+        def al_decir_frase(frase):
+            if sin_muletillas(limpiar(sin_pseudollamadas(frase))):
+                hablado.append(frase)
+            decir_original(frase)
+        for _ in range(self.MAX_RONDAS):
+            # en un reintento no se habla hasta saber si ahora sí usa la herramienta
+            texto, llamadas = self._llamar(base + turno, silencioso if reintento else al_decir_frase)
+            if not llamadas and _PSEUDO.search(texto):
+                llamadas = extraer_pseudollamadas(texto)
+                texto = sin_pseudollamadas(texto).strip()
+            if not llamadas and not uso_herramientas and not reintento \
+                    and self._AFIRMA_ACCION.search(texto):
+                # dijo que hizo algo sin hacerlo: se lo señalamos y que lo intente bien
+                print("\n  [corrigiendo: afirmó una acción sin usar la herramienta]")
+                turno += [{"role": "assistant", "content": texto},
+                          {"role": "system", "content": "No usaste ninguna herramienta, así que la acción "
+                           "NO se realizó. Llama ahora a la herramienta correspondiente."}]
+                reintento = True
+                continue
+            if reintento and not llamadas:
+                al_decir_frase(texto)
+            if texto.strip():
+                dicho.append(limpiar(texto))
+            if not llamadas:
+                turno.append({"role": "assistant", "content": texto})
+                break
+            uso_herramientas = True
+            turno.append({"role": "assistant", "content": texto, "tool_calls": llamadas})
+            for ll in llamadas:
+                fn = ll.get("function", {})
+                nombre, args = fn.get("name"), fn.get("arguments", {})
+                emitir("estado", estado="accion", texto=f"Ejecutando {nombre}...")
+                resultado = herramientas.ejecutar(nombre, args)
+                print(f"\n  ⚙ {nombre}({json.dumps(args, ensure_ascii=False)}) → {resultado[:300]}")
+                emitir("herramienta", nombre=nombre, args=args, resultado=resultado[:500])
+                emitir("estado", estado="pensando", texto="Pensando...")
+                turno.append({"role": "tool", "tool_name": nombre, "content": resultado})
+        if uso_herramientas and not hablado:
+            al_decir_frase("Hecho.")
+            dicho.append("Hecho.")
+        print()
+        # al historial no van los mensajes internos de corrección ni las muletillas
+        guardar = []
+        for m in turno:
+            if m["role"] == "system" or (reintento and m is turno[1]):
+                continue
+            if m["role"] == "assistant":
+                m = {**m, "content": sin_muletillas(m["content"])}
+            guardar.append(m)
+        salieron = self.memoria.agregar_mensajes(guardar)
+        threading.Thread(target=self.extraer_datos, args=(pregunta,), daemon=True).start()
+        if salieron:
+            threading.Thread(target=self.resumir, args=(salieron,), daemon=True).start()
+        return sin_muletillas(" ".join(dicho))
+
+    # --------- memoria automática ---------
+    _PISTAS = re.compile(
+        r"\b(me llamo|mi nombre|soy|tengo \d+|estudio|trabajo|vivo|me gusta|me encanta|odio|prefiero|"
+        r"mi (novia|novio|esposa|esposo|mamá|mama|papá|papa|hermano|hermana|hijo|hija|perro|gato|"
+        r"cumpleaños|color|comida|equipo|banda|trabajo|carrera|meta)|nací|recuerda que|no me gusta)\b",
+        re.I)
+
+    def extraer_datos(self, mensaje):
+        """Si el usuario contó algo personal, lo extrae y lo guarda en la memoria permanente."""
+        if not self._PISTAS.search(mensaje):
+            return
+        conocidos = self.memoria.como_texto()
+        prompt = ("Extrae SOLO datos personales duraderos que el usuario dice sobre sí mismo en su mensaje "
+                  "(nombre, edad, estudios, trabajo, gustos, cumpleaños, familia, mascotas, metas, lugar). "
+                  "Escribe cada dato en tercera persona empezando por 'El usuario' o 'Al usuario'. "
+                  "No incluyas pedidos, preguntas ni cosas temporales. No repitas lo ya conocido. "
+                  f"Si no hay datos, devuelve lista vacía.\n\nYa conocido:\n{conocidos}\n\n"
+                  f"Mensaje del usuario: \"{mensaje}\"")
+        esquema = {"type": "object", "properties": {"datos": {"type": "array", "items": {"type": "string"}}},
+                   "required": ["datos"]}
+        try:
+            r = requests.post(OLLAMA_URL, json={
+                "model": MODELO_LLM, "stream": False, "think": False, "format": esquema,
+                "keep_alive": "30m", "options": {"temperature": 0},
+                "messages": [{"role": "user", "content": prompt}]}, timeout=120)
+            datos = json.loads(r.json()["message"]["content"]).get("datos", [])
+            for d in datos[:5]:
+                if isinstance(d, str) and 5 < len(d) < 200:
+                    res = self.memoria.recordar(d)
+                    print(f"\n  🧠 {res}")
+                    emitir("memoria", texto=res, total=len(self.memoria.datos))
+        except Exception as e:
+            print(f"\n  [memoria auto] {e}")
+
+    def resumir(self, mensajes):
+        """Lo que sale del historial no se pierde: se integra en un resumen corto y permanente."""
+        texto = "\n".join(f"{'Usuario' if m['role'] == 'user' else 'Jarvis'}: {m['content'][:400]}"
+                          for m in mensajes if m.get("role") in ("user", "assistant") and m.get("content"))
+        if not texto.strip():
+            return
+        prompt = ("Actualiza el resumen de conversaciones pasadas entre el usuario y JARVIS. Mantén temas, "
+                  "decisiones, pendientes y preferencias; descarta saludos y relleno. Máximo 8 frases, en español, "
+                  f"en tercera persona.\n\nResumen actual:\n{self.memoria.resumen or '(vacío)'}\n\n"
+                  f"Conversación nueva a integrar:\n{texto}\n\nResumen actualizado:")
+        try:
+            r = requests.post(OLLAMA_URL, json={
+                "model": MODELO_LLM, "stream": False, "think": False, "keep_alive": "30m",
+                "options": {"temperature": 0.2}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
+            nuevo = limpiar(r.json()["message"]["content"])
+            if 20 < len(nuevo) < 2000:
+                self.memoria.resumen = nuevo
+                self.memoria.guardar()
+        except Exception as e:
+            print(f"\n  [resumen] {e}")
+
+    def precargar(self):
+        try:
+            requests.post(OLLAMA_URL, json={"model": MODELO_LLM, "messages": [],
+                                            "keep_alive": "30m"}, timeout=120)
+        except Exception as e:
+            print(f"  [!] No pude conectar con Ollama: {e}")
+
+
+# =============================================================================
+# OÍDO (micrófono + wake word + Whisper)
+# =============================================================================
+class Oido:
+    def __init__(self):
+        from faster_whisper import WhisperModel
+        from openwakeword.model import Model as WakeModel
+        try:
+            self.whisper = WhisperModel(MODELO_WHISPER, device="cuda", compute_type="float16")
+            dispositivo = "GPU"
+        except Exception:
+            self.whisper = WhisperModel(MODELO_WHISPER, device="cpu", compute_type="int8")
+            dispositivo = "CPU"
+        # calentamiento: la primera pasada en la GPU compila y tarda, mejor hacerla ya
+        list(self.whisper.transcribe(np.zeros(SR, dtype=np.float32), language="es")[0])
+        print(f"  Whisper '{MODELO_WHISPER}' listo en {dispositivo}")
+        self.wake = WakeModel(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="int16",
+                                     blocksize=CHUNK, device=MICROFONO)
+        print(f"  Micrófono: {sd.query_devices(self.stream.device)['name']}")
+        self.stream.start()
+        self.ruido = self._calibrar()
+
+    def _leer(self):
+        data, _ = self.stream.read(CHUNK)
+        return data[:, 0]
+
+    def _vaciar(self):
+        while self.stream.read_available >= CHUNK:
+            self.stream.read(CHUNK)
+
+    def _calibrar(self):
+        niveles = [np.sqrt(np.mean(self._leer().astype(np.float32) ** 2)) for _ in range(12)]
+        ruido = float(np.median(niveles))
+        print(f"  Ruido ambiente calibrado: {ruido:.0f}")
+        if ruido < 1:
+            print("  [i] El micrófono entrega silencio total: o está en mute, o tu audífono tiene\n"
+                  "      supresión de ruido (solo transmite cuando hablas, lo cual es normal).")
+        return ruido
+
+    _n = 0
+
+    def _nivel_ui(self, f):
+        self._n += 1
+        if self._n % 2 == 0:       # ~6 veces por segundo
+            rms = float(np.sqrt(np.mean(f.astype(np.float32) ** 2)))
+            emitir("mic", nivel=round(min(1.0, rms / 3000), 3))
+
+    def esperar_activacion(self, interrumpir=lambda: False):
+        """Devuelve True si oyó 'Hey Jarvis', False si se interrumpió (botón / texto)."""
+        self._vaciar()
+        self.wake.reset()
+        while True:
+            if interrumpir():
+                return False
+            f = self._leer()
+            self._nivel_ui(f)
+            pred = self.wake.predict(f)
+            if max(pred.values()) >= UMBRAL_WAKE:
+                self.wake.reset()
+                return True
+
+    def escuchar(self, espera_inicio=5.0, interrumpir=lambda: False):
+        """Graba hasta que dejes de hablar. Devuelve None si nadie habló."""
+        self._vaciar()
+        umbral = max(self.ruido * 2.5, 300)
+        frames, hablando, silencio, t0 = [], False, 0.0, time.time()
+        dur = CHUNK / SR
+        while True:
+            if interrumpir():
+                return None
+            f = self._leer()
+            self._nivel_ui(f)
+            nivel = np.sqrt(np.mean(f.astype(np.float32) ** 2))
+            if nivel > umbral:
+                hablando, silencio = True, 0.0
+            elif hablando:
+                silencio += dur
+            if hablando:
+                frames.append(f)
+                if silencio >= SILENCIO_FIN or len(frames) * dur >= MAX_GRABACION:
+                    break
+            elif time.time() - t0 > espera_inicio:
+                return None
+        audio = np.concatenate(frames).astype(np.float32) / 32768.0
+        emitir("estado", estado="pensando", texto="Transcribiendo...")
+        segs, _ = self.whisper.transcribe(audio, language="es", beam_size=5,
+                                          vad_filter=True, initial_prompt="Jarvis.")
+        texto = " ".join(s.text for s in segs).strip()
+        return texto or None
+
+
+def pitido(freq=880, dur=0.12):
+    t = np.linspace(0, dur, int(22050 * dur), False)
+    onda = 0.25 * np.sin(2 * np.pi * freq * t) * np.hanning(len(t))
+    sd.play(onda.astype(np.float32), 22050)
+    sd.wait()
+
+
+# =============================================================================
+# PROGRAMA PRINCIPAL
+# =============================================================================
+def probar_micros():
+    """Lista los micrófonos y muestra el volumen de cada uno mientras hablas."""
+    vistos = set()
+    print("Habla durante la prueba. Una barra larga = ese micrófono te escucha.\n")
+    for i, d in enumerate(sd.query_devices()):
+        if d["max_input_channels"] < 1 or d["name"] in vistos:
+            continue
+        vistos.add(d["name"])
+        try:
+            r = sd.rec(int(2 * SR), samplerate=SR, channels=1, dtype="int16", device=i)
+            sd.wait()
+            rms = float(np.sqrt(np.mean(r.astype(np.float32) ** 2)))
+            print(f"  [{i:2}] {d['name'][:40]:40} {'#' * min(40, int(rms / 50))} {rms:.0f}")
+        except Exception:
+            pass
+    print("\nPon el número del mejor en MICROFONO = ... dentro de jarvis.py")
+
+
+class Nucleo:
+    """
+    El cerebro completo de JARVIS. Funciona igual en consola y en la interfaz:
+      - modo "consola-texto": lee de input()
+      - modo "consola-voz":   "Hey Jarvis" por micrófono
+      - modo "ui":            micrófono + lo que llegue por la cola `entradas`
+                              (texto escrito o botón de hablar)
+    """
+
+    def __init__(self, modo="consola-voz", con_voz=True):
+        self.modo = modo
+        self.con_voz = con_voz
+        self.entradas = queue.Queue()        # ("texto", str) | ("hablar", None)
+        self._confirmaciones = {}            # id -> [Event, resultado]
+        self.activo = True
+
+    # ---------------- utilidades ----------------
+    def nombre(self):
+        for d in self.memoria.datos:
+            m = re.match(r"El usuario se llama (\w+)", d["texto"])
+            if m:
+                return m.group(1)
+        return NOMBRE_USUARIO
+
+    def _estado(self, estado, texto):
+        emitir("estado", estado=estado, texto=texto)
+
+    def avisar(self, texto):
+        """Mensajes espontáneos (recordatorios, 'un momento...')."""
+        print(f"\n⏰ JARVIS: {texto}")
+        emitir("aviso", texto=texto)
+        self.voz.decir(texto)
+
+    def confirmar(self, texto):
+        """Pide permiso antes de acciones delicadas (comandos, crear archivos)."""
+        if self.modo == "ui":
+            cid = str(time.time())
+            ev = threading.Event()
+            self._confirmaciones[cid] = [ev, False]
+            emitir("confirmar", id=cid, texto=texto)
+            self.voz.decir("Necesito su autorización en pantalla.")
+            ok = ev.wait(timeout=120) and self._confirmaciones[cid][1]
+            self._confirmaciones.pop(cid, None)
+            return bool(ok)
+        if self.modo == "consola-texto":
+            return input(f"\n  ⚠ {texto} (s/n): ").strip().lower().startswith("s")
+        # consola-voz: pregunta en voz alta y escucha
+        self.voz.decir(texto.split("\n")[0] + " Diga sí o no.")
+        self.voz.esperar()
+        resp = (self.oido.escuchar(espera_inicio=8) or "").lower() if self.oido else ""
+        print(f"  (respuesta: {resp})")
+        return bool(re.match(r"\s*(s[ií]|dale|claro|adelante|hazlo|ok|okay|confirmo)\b", resp))
+
+    def responder_confirmacion(self, cid, ok):
+        if cid in self._confirmaciones:
+            self._confirmaciones[cid][1] = bool(ok)
+            self._confirmaciones[cid][0].set()
+
+    # ---------------- arranque ----------------
+    def iniciar(self):
+        print("=" * 60)
+        print("  J.A.R.V.I.S.  -  iniciando sistemas locales...")
+        print("=" * 60)
+        self._estado("cargando", "Cargando voz...")
+        self.voz = Voz(activa=self.con_voz)
+        self.memoria = Memoria(max_historial=MEMORIA_TURNOS * 2)
+        self.biblioteca = Biblioteca()
+        herramientas.configurar(avisar=self.avisar, memoria=self.memoria,
+                                biblioteca=self.biblioteca, confirmar=self.confirmar)
+        herramientas.precargar_apps()
+        print(f"  Memoria: {len(self.memoria.datos)} datos, {len(self.memoria.historial) // 2} turnos previos")
+        print(f"  Herramientas: {len(herramientas.HERRAMIENTAS)}")
+        self._estado("cargando", "Despertando el cerebro...")
+        self.cerebro = Cerebro(self.memoria)
+        self.cerebro.precargar()
+
+        def sync_docs():
+            n, b = self.biblioteca.sincronizar(avisar=print)
+            emitir("documentos", total=len(self.biblioteca.archivos))
+            if n or b:
+                print(f"  Documentos: {n} nuevos/cambiados, {b} eliminados")
+        threading.Thread(target=sync_docs, daemon=True).start()
+
+        self.oido = None
+        if self.modo != "consola-texto":
+            self._estado("cargando", "Calibrando oído...")
+            try:
+                self.oido = Oido()
+                if self.oido.ruido < 1:
+                    emitir("sistema", texto="El micrófono está en silencio total (mute o supresión de ruido). "
+                                            "Si no te escucho, revisa el mute; también puedes escribirme.")
+            except Exception as e:
+                print(f"  [!] Sin micrófono: {e}")
+                emitir("sistema", texto=f"No pude abrir el micrófono ({e}). Puedes escribirme.")
+        emitir("listo", memoria=len(self.memoria.datos), herramientas=len(herramientas.HERRAMIENTAS),
+               documentos=len(self.biblioteca.archivos))
+
+        saludo = f"Todos los sistemas en línea, {self.nombre()}. Estoy a su disposición."
+        print(f"\nJARVIS: {saludo}")
+        emitir("jarvis", texto=saludo)
+        self.voz.decir(saludo)
+
+    # ---------------- un turno de conversación ----------------
+    def procesar(self, pregunta, por_voz=False):
+        """Devuelve False si el usuario pidió apagar a JARVIS."""
+        emitir("usuario", texto=pregunta, por_voz=por_voz)
+        if any(f in pregunta.lower() for f in FRASES_SALIDA):
+            despedida = f"Hasta pronto, {self.nombre()}. Desconectando sistemas."
+            print(f"JARVIS: {despedida}")
+            emitir("jarvis", texto=despedida)
+            self.voz.decir(despedida)
+            self.voz.esperar()
+            return False
+        self._estado("pensando", "Pensando...")
+        emitir("jarvis_inicio")
+        print("JARVIS: ", end="", flush=True)
+        try:
+            respuesta = self.cerebro.responder(pregunta, self.voz.decir)
+        except Exception as e:
+            respuesta = "Lo siento, perdí la conexión con mi núcleo de razonamiento."
+            print(f"\n  [!] {e}")
+            self.voz.decir(respuesta)
+        emitir("jarvis_fin", texto=sin_pseudollamadas(respuesta).strip())
+        if self.voz.cola.unfinished_tasks:
+            self._estado("hablando", "Hablando...")
+        return "interrumpido" if self._esperar_hablando() else True
+
+    def _esperar_hablando(self):
+        """Espera a que termine de hablar. Si mientras tanto el usuario dice 'Hey Jarvis'
+        (o pulsa Hablar / escribe), lo calla. Devuelve True si fue interrumpido por voz."""
+        if not (self.oido and BARGE_IN):
+            self.voz.esperar()
+            return False
+        self.oido._vaciar()
+        self.oido.wake.reset()
+        while self.voz.cola.unfinished_tasks:
+            if not self.entradas.empty():
+                self.voz.detener()
+                break
+            f = self.oido._leer()
+            if max(self.oido.wake.predict(f).values()) >= UMBRAL_WAKE_INTERRUMPIR:
+                self.voz.detener()
+                self.voz.esperar()
+                self.oido.wake.reset()
+                emitir("sistema", texto="Interrumpido.")
+                print("\n  [interrumpido con 'Hey Jarvis']")
+                return True
+        self.voz.esperar()
+        return False
+
+    # ---------------- bucle principal ----------------
+    def ejecutar(self):
+        self.iniciar()
+        self.voz.esperar()
+        hay_entrada = lambda: not self.entradas.empty()
+        while self.activo:
+            try:
+                pregunta, por_voz = None, False
+                if self.modo == "consola-texto":
+                    pregunta = input("\nTú: ").strip()
+                elif self.modo == "ui" and self.oido is None:
+                    self._estado("esperando", "Esperando tu mensaje")
+                    tipo, valor = self.entradas.get()
+                    pregunta = valor if tipo == "texto" else None
+                else:
+                    self._estado("esperando", "Di \"Hey Jarvis\"" if self.modo != "ui"
+                                 else "Di \"Hey Jarvis\" o escríbeme")
+                    print("\n[ Esperando 'Hey Jarvis'... ]")
+                    tipo, valor = "wake", None
+                    if not self.oido.esperar_activacion(interrumpir=hay_entrada):
+                        tipo, valor = self.entradas.get()
+                    if tipo == "texto":
+                        pregunta = valor
+                    else:  # wake word o botón "hablar"
+                        pitido()
+                        self._estado("escuchando", "Escuchando...")
+                        print("[ Escuchando... ]")
+                        pregunta, por_voz = self.oido.escuchar(espera_inicio=6), True
+                        if not pregunta:
+                            pitido(440)
+                            emitir("sistema", texto="No te escuché.")
+                            continue
+                        print(f"Tú: {pregunta}")
+                if not pregunta:
+                    continue
+
+                # conversación con seguimiento: tras responder, escucha unos segundos más sin wake word
+                while pregunta:
+                    r = self.procesar(pregunta, por_voz)
+                    if r is False:
+                        self.activo = False
+                        emitir("salir")
+                        return
+                    if r == "interrumpido":           # "Hey Jarvis" mientras hablaba
+                        pitido()
+                        self._estado("escuchando", "Te escucho...")
+                        pregunta, por_voz = self.oido.escuchar(espera_inicio=6), True
+                        if pregunta and PALABRAS_ALTO.match(pregunta.strip().lower()):
+                            pregunta = None           # "para", "cállate"... solo quería callarlo
+                        if pregunta:
+                            print(f"Tú: {pregunta}")
+                        continue
+                    if not por_voz or self.oido is None:
+                        break
+                    self._estado("escuchando", "¿Algo más? Te escucho...")
+                    print("[ ¿Algo más? te escucho... ]")
+                    pregunta = self.oido.escuchar(espera_inicio=SEGUIMIENTO, interrumpir=hay_entrada)
+                    if pregunta:
+                        print(f"Tú: {pregunta}")
+            except KeyboardInterrupt:
+                print("\nApagando JARVIS.")
+                return
+            except EOFError:
+                return
+
+
+def diagnostico():
+    """Revisa que todo lo necesario esté funcionando (idea tomada de chuchote 'doctor')."""
+    ok_total = True
+
+    def check(nombre, fn):
+        nonlocal ok_total
+        try:
+            detalle = fn()
+            print(f"  ✔ {nombre}: {detalle}")
+        except Exception as e:
+            ok_total = False
+            print(f"  ✘ {nombre}: {e}")
+
+    print("Diagnóstico de JARVIS\n")
+
+    def ollama():
+        tags = requests.get(OLLAMA_URL.replace("/api/chat", "/api/tags"), timeout=5).json()["models"]
+        nombres = {m["name"] for m in tags}
+        import documentos, vision
+        faltan = [m for m in (MODELO_LLM, vision.MODELO_VISION, documentos.MODELO_EMBED) if m not in nombres]
+        if faltan:
+            raise RuntimeError(f"faltan modelos: {', '.join(faltan)} (ollama pull ...)")
+        return f"en línea, {len(nombres)} modelos"
+    check("Ollama y modelos", ollama)
+    check("Voz Piper", lambda: os.path.basename(VOZ_PIPER) if os.path.exists(VOZ_PIPER)
+          else (_ for _ in ()).throw(FileNotFoundError(VOZ_PIPER)))
+
+    def whisper():
+        from faster_whisper import WhisperModel
+        WhisperModel(MODELO_WHISPER, device="cuda", compute_type="float16")
+        return f"'{MODELO_WHISPER}' en GPU"
+    check("Whisper", whisper)
+
+    def wake():
+        from openwakeword.model import Model
+        Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        return "hey_jarvis cargado"
+    check("Palabra de activación", wake)
+
+    def mic():
+        info = sd.query_devices(MICROFONO, kind="input")
+        print("    → Habla ahora durante 3 segundos (di 'Hey Jarvis')...", flush=True)
+        r = sd.rec(int(3 * SR), samplerate=SR, channels=1, dtype="int16", device=MICROFONO)
+        sd.wait()
+        pico = int(np.abs(r).max())
+        if pico < 5:
+            raise RuntimeError(f"{info['name']} no entregó sonido (pico {pico}). Si hablaste, está en mute; "
+                               "si no hablaste, puede ser la supresión de ruido del audífono (normal).")
+        return f"{info['name']} (pico {pico}{', muy bajo: acércate o sube la ganancia' if pico < 1500 else ''})"
+    check("Micrófono", mic)
+    check("Altavoces", lambda: sd.query_devices(kind="output")["name"])
+
+    def web():
+        from ddgs import DDGS
+        return f"{len(list(DDGS().text('clima', max_results=2)))} resultados"
+    check("Búsqueda en internet", web)
+    print("\nTodo en orden." if ok_total else "\nHay problemas: revisa las líneas con ✘.")
+    return ok_total
+
+
+def main():
+    if "--mics" in sys.argv:
+        return probar_micros()
+    if "--doctor" in sys.argv:
+        return diagnostico()
+    modo = "consola-texto" if "--texto" in sys.argv else "consola-voz"
+    Nucleo(modo=modo, con_voz="--sin-voz" not in sys.argv).ejecutar()
+
+
+if __name__ == "__main__":
+    main()

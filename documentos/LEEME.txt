@@ -1,0 +1,3 @@
+Pon aquí tus PDF, Word (.docx), TXT, Markdown, CSV, etc.
+JARVIS los lee al arrancar y puede responder preguntas sobre ellos.
+Esta carpeta NO se sube a GitHub (es privada).

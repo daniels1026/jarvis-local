@@ -1,0 +1,19 @@
+# JARVIS local - dependencias (Python 3.13, Windows)
+faster-whisper==1.2.1
+openwakeword==0.6.0
+piper-tts==1.8.0
+sounddevice==0.5.6
+numpy==2.5.5
+requests==2.34.2
+psutil==7.2.2
+pycaw==20260927
+comtypes==1.5.0
+ddgs==9.16.1
+pypdf==7.2.0
+python-docx==1.2.0
+mss==10.2.0
+pillow==13.0.0
+pywebview==6.2.1
+# CUDA para Whisper en GPU NVIDIA (opcional: sin esto usa la CPU)
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.28.1.4
