@@ -26,6 +26,7 @@ if sys.stderr is None or not sys.stderr.isatty():
 import psutil
 import webview
 
+import config
 import jarvis
 import vision
 
@@ -88,6 +89,42 @@ class Api:
         if self._nucleo and hasattr(self._nucleo, "memoria"):
             return [d["texto"] for d in self._nucleo.memoria.datos]
         return []
+
+    def modo_escritura(self, activo):
+        if self._nucleo:
+            self._nucleo.modo_escritura(activo)
+            if activo:
+                self._nucleo.voz.detener()
+
+    # ---- configuración (asistente de primer arranque y botón AJUSTES) ----
+    def obtener_config(self):
+        return dict(config.CFG)
+
+    def microfonos(self):
+        import sounddevice as sd
+        vistos, lista = set(), [{"id": None, "nombre": "Predeterminado de Windows"}]
+        for i, d in enumerate(sd.query_devices()):
+            if d["max_input_channels"] > 0 and d["name"] not in vistos and "asignador" not in d["name"].lower():
+                vistos.add(d["name"])
+                lista.append({"id": i, "nombre": d["name"]})
+        return lista
+
+    def guardar_config(self, cambios):
+        """Guarda; devuelve si hace falta reiniciar para que todo se aplique."""
+        antes = dict(config.CFG)
+        nuevo = config.guardar({**cambios, "configurado": True})
+        if self._nucleo and hasattr(self._nucleo, "voz"):
+            self._nucleo.voz.activa = bool(nuevo.get("voz_activa", True))
+        cambiados = {k for k in cambios if antes.get(k) != nuevo.get(k)}
+        return {"reiniciar": bool(cambiados & config.REQUIERE_REINICIO)}
+
+    def reiniciar(self):
+        """Abre una instancia nueva de JARVIS y cierra esta (para aplicar micrófono, modelos...)."""
+        import subprocess
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        subprocess.Popen([pyw if os.path.exists(pyw) else sys.executable, os.path.join(BASE, "interfaz.py")],
+                         cwd=BASE)
+        threading.Timer(0.5, lambda: os._exit(0)).start()
 
     # ---- de Python hacia la página ----
     def evento(self, tipo, datos):

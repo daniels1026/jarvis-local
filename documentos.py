@@ -20,7 +20,8 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 CARPETA = os.path.join(BASE, "documentos")
 INDICE = os.path.join(BASE, "documentos_indice")      # .npz (vectores) + .json (textos)
 OLLAMA_EMBED = "http://127.0.0.1:11434/api/embed"
-MODELO_EMBED = "qwen3-embedding:0.6b"
+from config import CFG
+MODELO_EMBED = CFG["modelo_embed"]
 EXTENSIONES = {".pdf", ".docx", ".txt", ".md", ".csv", ".json", ".py", ".html", ".htm", ".rtf", ".log"}
 TAM_TROZO, SOLAPE = 900, 150
 INSTRUCCION = "Instruct: Dada una pregunta, encuentra los fragmentos que la responden\nQuery: "

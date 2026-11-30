@@ -116,11 +116,27 @@
                padding: 12px; border-radius: 4px; color: var(--text); max-height: 40vh; overflow: auto; user-select: text; }
   .modal .acciones { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
   .btn.peligro { border-color: var(--amber); color: var(--amber); }
+  .modal.ajustes { max-height: 92vh; overflow-y: auto; }
+  .modal .intro { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
+  .modal label { display: block; margin: 0 0 12px; font-size: 14px; letter-spacing: .04em; color: var(--muted); }
+  .modal label.fila { display: flex; gap: 10px; align-items: center; color: var(--text); }
+  .modal input[type=text], .modal select {
+    display: block; width: 100%; margin-top: 5px; height: 40px; border-radius: 5px; border: 1px solid var(--line-strong);
+    background: rgba(3,10,18,.9); color: var(--text); font-family: var(--font); font-size: 16px; padding: 0 12px; outline: none;
+  }
+  .modal input[type=text]:focus, .modal select:focus { border-color: var(--cyan); }
+  .modal input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--cyan); }
+  .nota-cfg { color: var(--amber); font-size: 13px; min-height: 18px; margin: 4px 0 0; }
+  /* modo escritura: el panel de texto ocupa más espacio y el reactor se achica */
+  body.escritura main { grid-template-columns: minmax(220px, 30%) 1fr; }
+  body.escritura #reactor { width: min(32vh, 80%); }
+  body.escritura .msg { max-width: 100%; font-size: 16px; line-height: 1.5; }
+  .btn.encendido { background: rgba(51,214,255,.18); border-color: var(--cyan); color: var(--cyan); }
   .lista-memoria { margin: 0; padding-left: 18px; line-height: 1.6; max-height: 50vh; overflow: auto; user-select: text; }
 
   /* ---------- pantallas angostas ---------- */
   @media (max-width: 820px) {
-    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    main, body.escritura main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     #reactor { width: min(240px, 60vw); }
     .estado .texto { font-size: 18px; }
     .panel { border-left: 0; border-top: 1px solid var(--line); }
@@ -138,6 +154,7 @@
       <div class="chip opcional">RAM <b id="ram">--</b>%</div>
       <div class="chip boton" id="chipMem" title="Ver lo que recuerdo de ti">MEMORIA <b id="mem">0</b></div>
       <div class="chip boton" id="chipDocs" title="Abrir la carpeta de documentos">DOCS <b id="docs">0</b></div>
+      <div class="chip boton" id="chipAjustes" title="Configuración">AJUSTES</div>
       <div class="chip"><b id="reloj">--:--</b></div>
     </div>
   </header>
@@ -165,6 +182,9 @@
     <button class="btn" id="btnParar" title="Callar a Jarvis (Esc)">
       <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
     </button>
+    <button class="btn" id="btnEscritura" title="Modo escritura: respuestas largas para tesis y documentos, sin leerlas en voz alta">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span class="txt">Escritura</span>
+    </button>
     <button class="btn" id="btnVoz" title="Activar o desactivar la voz">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H3v6h3l5 4z"/><path id="ondas" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
     </button>
@@ -177,6 +197,30 @@
       <div class="acciones">
         <button class="btn" id="btnNo">Rechazar</button>
         <button class="btn peligro" id="btnSi">Permitir</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="velo" id="veloAjustes">
+    <div class="modal ajustes" style="border-color: var(--cyan); box-shadow: 0 0 40px rgba(51,214,255,.15)">
+      <h2 style="color: var(--cyan)" id="tituloAjustes">Configuración</h2>
+      <p class="intro" id="introAjustes">Unos datos para que Jarvis te conozca. Puedes cambiarlos después en <b>AJUSTES</b>.</p>
+      <label>¿Cómo te llamas?<input id="cfNombre" type="text" placeholder="Ej: Daniela" autocomplete="off"></label>
+      <label>¿Cómo quieres que te llame Jarvis?<input id="cfTrato" type="text" placeholder="señor, señora, tu nombre, jefe…" autocomplete="off"></label>
+      <label>Cómo llamarlo
+        <select id="cfActivacion">
+          <option value="ambos">Diciendo "Jarvis" o "Hey Jarvis" (recomendado)</option>
+          <option value="espanol">Solo "Jarvis" en español</option>
+          <option value="hey_jarvis">Solo "Hey Jarvis" (gasta menos GPU)</option>
+        </select>
+      </label>
+      <label>Micrófono<select id="cfMicrofono"></select></label>
+      <label class="fila"><input id="cfVoz" type="checkbox"> Responder también con voz</label>
+      <label class="fila"><input id="cfControl" type="checkbox"> Permitir que controle el mouse y el teclado (siempre pide permiso antes)</label>
+      <p class="nota-cfg" id="notaReinicio"></p>
+      <div class="acciones">
+        <button class="btn" id="btnCancelarAjustes">Cancelar</button>
+        <button class="btn primario" id="btnGuardarAjustes">Guardar</button>
       </div>
     </div>
   </div>
@@ -355,6 +399,7 @@ window.jarvisEvento = function (ev) {
       if (ev.estado === "accion") $("accionActual").textContent = "⚙ " + (ev.texto || "");
       break;
     case "listo": $("mem").textContent = ev.memoria; $("docs").textContent = ev.documentos;
+      if (ev.configurado === false) abrirAjustes(true);
       nota(`Sistemas en línea · ${ev.herramientas} herramientas · ${ev.memoria} recuerdos · ${ev.documentos} documentos`);
       break;
     case "usuario": agregar("tu", ev.texto, ev.por_voz ? "Tú · voz" : "Tú"); break;
@@ -438,12 +483,71 @@ $("chipMem").onclick = async () => {
   $("veloMemoria").classList.add("visible");
 };
 $("btnCerrarMem").onclick = () => $("veloMemoria").classList.remove("visible");
+
+// ---------- ajustes / asistente de primer arranque ----------
+async function abrirAjustes(primeraVez) {
+  if (!api()) return;
+  const c = await api().obtener_config();
+  $("tituloAjustes").textContent = primeraVez ? "Bienvenido a J.A.R.V.I.S." : "Configuración";
+  $("introAjustes").style.display = primeraVez ? "" : "none";
+  $("btnCancelarAjustes").style.display = primeraVez ? "none" : "";
+  $("cfNombre").value = c.nombre_usuario || "";
+  $("cfTrato").value = c.trato || "";
+  $("cfActivacion").value = c.activacion || "ambos";
+  $("cfVoz").checked = c.voz_activa !== false;
+  $("cfControl").checked = c.control_pc !== false;
+  $("notaReinicio").textContent = "";
+  const sel = $("cfMicrofono"); sel.innerHTML = "";
+  for (const m of await api().microfonos()) {
+    const o = document.createElement("option");
+    o.value = m.id === null ? "" : String(m.id); o.textContent = m.nombre; sel.appendChild(o);
+  }
+  sel.value = c.microfono === null || c.microfono === undefined ? "" : String(c.microfono);
+  $("veloAjustes").classList.add("visible");
+  setTimeout(() => $("cfNombre").focus(), 50);
+}
+$("chipAjustes").onclick = () => abrirAjustes(false);
+$("btnCancelarAjustes").onclick = () => $("veloAjustes").classList.remove("visible");
+$("btnGuardarAjustes").onclick = async () => {
+  const mic = $("cfMicrofono").value;
+  const cambios = {
+    nombre_usuario: $("cfNombre").value.trim(),
+    trato: $("cfTrato").value.trim() || $("cfNombre").value.trim() || "señor",
+    activacion: $("cfActivacion").value,
+    microfono: mic === "" ? null : parseInt(mic, 10),
+    voz_activa: $("cfVoz").checked,
+    control_pc: $("cfControl").checked,
+  };
+  const r = await api().guardar_config(cambios);
+  vozActiva = cambios.voz_activa; $("btnVoz").classList.toggle("apagado", !vozActiva);
+  $("ondas").style.display = vozActiva ? "" : "none";
+  if (r && r.reiniciar) {
+    $("notaReinicio").textContent = "Guardado. El micrófono o la forma de llamarlo se aplican al reiniciar: reiniciando…";
+    setTimeout(() => api().reiniciar(), 1200);
+  } else {
+    $("veloAjustes").classList.remove("visible");
+    nota("Configuración guardada.");
+  }
+};
+
+// ---------- modo escritura (tesis / documentos largos) ----------
+let modoEscritura = false;
+$("btnEscritura").onclick = async () => {
+  modoEscritura = !modoEscritura;
+  document.body.classList.toggle("escritura", modoEscritura);
+  $("btnEscritura").classList.toggle("encendido", modoEscritura);
+  if (api()) await api().modo_escritura(modoEscritura);
+  nota(modoEscritura ? "Modo escritura: respuestas largas y detalladas, sin leerlas en voz alta."
+                     : "Modo normal: respuestas cortas y con voz.");
+};
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if ($("veloConfirmar").classList.contains("visible")) return cerrarConfirmar(false);
+    if ($("veloAjustes").classList.contains("visible") && $("btnCancelarAjustes").style.display !== "none")
+      $("veloAjustes").classList.remove("visible");
     $("veloMemoria").classList.remove("visible"); $("btnParar").click();
   }
-  if (e.code === "Space" && document.activeElement !== $("entrada") && !e.repeat) { e.preventDefault(); $("btnHablar").click(); }
+  if (e.code === "Space" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "SELECT" && !e.repeat) { e.preventDefault(); $("btnHablar").click(); }
 });
 
 // =====================================================================

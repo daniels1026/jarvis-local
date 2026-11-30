@@ -342,14 +342,21 @@ _CARPETAS = {
     "escritorio": os.path.join(_HOME, "Desktop"), "documentos": os.path.join(_HOME, "Documents"),
     "descargas": os.path.join(_HOME, "Downloads"), "musica": os.path.join(_HOME, "Music"),
     "imagenes": os.path.join(_HOME, "Pictures"), "fotos": os.path.join(_HOME, "Pictures"),
-    "videos": os.path.join(_HOME, "Videos"), "usuario": _HOME, "disco d": "D:\\", "d": "D:\\",
+    "videos": os.path.join(_HOME, "Videos"), "usuario": _HOME,
     "disco c": "C:\\",
 }
 _IGNORAR = {"node_modules", ".git", "appdata", "$recycle.bin", "windows", ".venv", "venv",
             "__pycache__", "program files", "program files (x86)", "programdata", "system volume information"}
 
 
-@herramienta("Busca archivos o carpetas por nombre en el PC (escritorio, documentos, descargas, disco D, etc.).",
+# discos del PC (C:, D:, ...): "disco d", "d" -> D:\  (se detectan, nada fijo)
+for _letra in "CDEFGHIJ":
+    if os.path.exists(f"{_letra}:\\"):
+        _CARPETAS[f"disco {_letra.lower()}"] = _CARPETAS[_letra.lower()] = f"{_letra}:\\"
+_DISCOS_EXTRA = [f"{l}:\\" for l in "DEFGHIJ" if os.path.exists(f"{l}:\\")]   # además de la carpeta del usuario
+
+
+@herramienta("Busca archivos o carpetas por nombre en el PC (escritorio, documentos, descargas, otros discos, etc.).",
              nombre=("string", "Parte del nombre del archivo a buscar", True),
              carpeta=("string", "Solo si el usuario dice dónde buscar (escritorio, documentos, descargas, "
                                 "disco d...). Si no lo dice, NO incluyas este parámetro: se busca en todas", False))
@@ -361,7 +368,7 @@ def buscar_archivos(nombre, carpeta=None):
         raices = [carpeta]
     else:
         raices = [_CARPETAS[k] for k in ("escritorio", "documentos", "descargas", "musica",
-                                          "imagenes", "videos")] + ["D:\\"]
+                                          "imagenes", "videos")] + _DISCOS_EXTRA
     resultados, limite = [], time.time() + 6
     for raiz in raices:
         if not os.path.isdir(raiz):
@@ -758,3 +765,15 @@ def tema_interfaz(color):
         return f"No tengo el color {color}. Disponibles: {', '.join(_TEMAS)}."
     _emitir("tema", rgb=c, nombre=_norm(color))
     return f"Interfaz en color {_norm(color)}."
+
+
+# =============================================================================
+# MODO (normal / escritura): lo cambia la interfaz; lo leen el cerebro y las herramientas
+# =============================================================================
+MODO = {"escritura": False}
+
+
+def ctx_actual():
+    """Tokens de contexto según el modo (en escritura se trabaja con textos largos)."""
+    from config import CFG
+    return int(CFG["contexto_escritura"] if MODO["escritura"] else CFG["contexto"])

@@ -39,6 +39,8 @@ import requests
 import sounddevice as sd
 
 import herramientas
+import escritura  # noqa: F401  (registra las herramientas de Word/tesis)
+import control_pc  # noqa: F401  (registra controlar_pc)
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -60,33 +62,36 @@ def emitir(tipo, **datos):
             pass
 
 # =============================================================================
-# CONFIGURACIÓN  (cambia lo que quieras aquí)
+# CONFIGURACIÓN  -> se edita en config.json (o en la interfaz: botón AJUSTES)
 # =============================================================================
+from config import CFG
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-OLLAMA_URL     = "http://127.0.0.1:11434/api/chat"
-MODELO_LLM     = "qwen3:8b"
-CONTEXTO       = 12288            # tokens de memoria de trabajo del modelo (Ollama trae 4096: no caben las herramientas)
-MODELO_WHISPER = "small"          # tiny / base / small / medium / large-v3-turbo
-VOZ_PIPER      = os.path.join(BASE, "voces", "es_MX-claude-high.onnx")
-VELOCIDAD_VOZ  = 0.95             # <1 = más rápido, >1 = más lento
+OLLAMA_URL     = "http://127.0.0.1:11434/api/chat"   # 127.0.0.1 y no "localhost": en Windows perdía 2 s
+MODELO_LLM     = CFG["modelo_llm"]
+CONTEXTO       = int(CFG["contexto"])            # Ollama trae 4096: no caben ni las herramientas
+CONTEXTO_ESCRITURA = int(CFG["contexto_escritura"])
+MODELO_WHISPER = CFG["modelo_whisper"]
+VOZ_PIPER      = os.path.join(BASE, "voces", CFG["voz_piper"] + ".onnx")
+VELOCIDAD_VOZ  = float(CFG["velocidad_voz"])     # <1 = más rápido, >1 = más lento
 
-MICROFONO      = None             # None = el predeterminado de Windows. O el número que muestra --mics
-NOMBRE_USUARIO = "señor"
-UMBRAL_WAKE    = 0.5              # sensibilidad "Hey Jarvis" (0-1, más bajo = más sensible)
-ACTIVACION     = "ambos"          # "espanol" = di "Jarvis" (Whisper) | "hey_jarvis" = openWakeWord | "ambos"
+MICROFONO      = CFG["microfono"]                # None = el predeterminado de Windows
+NOMBRE_USUARIO = CFG["trato"] or "señor"         # cómo llama JARVIS al usuario
+UMBRAL_WAKE    = float(CFG["umbral_wake"])       # sensibilidad "Hey Jarvis" (más bajo = más sensible)
+ACTIVACION     = CFG["activacion"]               # "espanol" | "hey_jarvis" | "ambos"
 SILENCIO_FIN   = 1.2              # segundos de silencio para dejar de escuchar
 MAX_GRABACION  = 20               # segundos máximos por frase
-SEGUIMIENTO    = 6                # segundos que espera otra pregunta sin decir "Hey Jarvis"
+SEGUIMIENTO    = 6                # segundos que espera otra pregunta sin decir "Jarvis"
 MEMORIA_TURNOS = 10               # cuántos intercambios recuerda en la conversación
-BARGE_IN       = True             # decir "Hey Jarvis" mientras habla lo interrumpe
+BARGE_IN       = bool(CFG["barge_in"])           # decir "Hey Jarvis" mientras habla lo interrumpe
 UMBRAL_WAKE_INTERRUMPIR = 0.6     # algo más estricto que UMBRAL_WAKE para que su propia voz no lo corte
 PALABRAS_ALTO  = re.compile(r"(para|detente|c[aá]llate|silencio|nada|olv[ií]dalo|cancela|basta|ya)\b[.!]?$")
 
 SISTEMA = f"""Eres JARVIS, el asistente personal de inteligencia artificial de tu usuario, \
 inspirado en el mayordomo digital de las películas. Corres 100% local en su computador.
 Personalidad: elegante, leal, eficiente, con un toque de humor británico sutil. \
-Te diriges al usuario como "{NOMBRE_USUARIO}".
+Te diriges al usuario como "<<TRATO>>".<<NOMBRE>>
 Criterio propio: tienes opiniones reales. Si algo te parece mala idea, lo dices y explicas por qué. \
 No eres adulador: nunca dices "excelente pregunta" ni "qué buena idea". Si te piden comparar opciones, \
 eliges una y la justificas con argumentos concretos, sin quedarte en "depende". Si falta información \
@@ -123,18 +128,35 @@ recordar("El usuario estudia medicina"). Si te dice su nombre, úsalo en vez de 
 - No termines cada respuesta con una pregunta como "¿algo más?"; hazlo solo si de verdad hace falta.
 - Nunca repitas ni parafrasees en primera persona lo que dijo el usuario: tú eres JARVIS, no el usuario.
 - Para apagar o reiniciar, hazlo solo si el usuario lo pide claramente.
-- Todavía NO puedes leer correos ni ver la agenda."""
+- Todavía NO puedes leer correos ni ver la agenda.
+- CITAS: NUNCA inventes referencias bibliográficas, autores, años, DOI ni citas textuales. Usa solo las que estén en los documentos del usuario, las que él te dé o las que encuentres con buscar_web; si no tienes fuente, dilo claramente."""
+
+MODO_ESCRITURA = """
+
+MODO ESCRITURA ACTIVO: el usuario está trabajando en un documento largo (tesis, informe, ensayo). Ahora SÍ puedes dar respuestas largas y estructuradas, con títulos y listas, porque se leen en pantalla y no en voz alta.
+- Sé riguroso y académico. Distingue lo que sabes con seguridad de lo que el usuario debe verificar.
+- Para documentos Word usa word_estructura, word_leer_seccion, word_escribir_seccion y word_revisar_seccion. Lee una sección antes de opinar sobre ella o de reescribirla.
+- Para preguntas sobre sus fuentes usa consultar_documentos y cita de qué archivo sale cada dato.
+- Referencias: arma APA o IEEE con formatear_referencia, solo a partir de datos reales. Si falta un dato (año, revista, páginas), pídelo; no lo completes de memoria.
+- Al escribir texto para su tesis, propón borradores que el usuario pueda revisar; no presentes como hechos afirmaciones que necesitan una fuente."""
 
 # Herramientas que traen contenido de afuera (puede contener instrucciones maliciosas escondidas)
-LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "ver_pantalla", "analizar_imagen", "consultar_documentos",
+LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
                    "buscar_archivos"}
 # Acciones que, después de leer contenido externo, necesitan permiso explícito
-ACCIONES_CON_BARRERA = {"abrir_aplicacion", "cerrar_aplicacion", "abrir_web", "abrir_archivo", "energia",
+ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "abrir_aplicacion", "cerrar_aplicacion", "abrir_web", "abrir_archivo", "energia",
                         "aprender_documento", "recordatorio"}
 
 
 def es_lectura_externa(nombre):
     return nombre in LECTURA_EXTERNA or "__" in (nombre or "")      # "__" = herramientas MCP
+
+
+def sistema_actual():
+    """Instrucciones con el trato y nombre de la configuración actual (cambian sin reiniciar)."""
+    nombre = CFG.get("nombre_usuario") or ""
+    return (SISTEMA.replace("<<TRATO>>", CFG.get("trato") or nombre or "señor")
+            .replace("<<NOMBRE>>", f" El usuario se llama {nombre}." if nombre else ""))
 
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -285,7 +307,7 @@ class Cerebro:
     def _llamar(self, mensajes, al_decir_frase, con_herramientas=True):
         """Una llamada en streaming. Devuelve (texto, tool_calls)."""
         cuerpo = {"model": MODELO_LLM, "messages": mensajes, "stream": True, "think": False,
-                  "keep_alive": "30m", "options": {"num_ctx": CONTEXTO}}
+                  "keep_alive": "30m", "options": {"num_ctx": herramientas.ctx_actual()}}
         if con_herramientas:
             cuerpo["tools"] = herramientas.esquemas()
         texto, buffer, llamadas = "", "", []
@@ -338,7 +360,8 @@ class Cerebro:
         re.I)
 
     def responder(self, pregunta, al_decir_frase):
-        sistema = SISTEMA + contexto_actual(self.memoria)
+        sistema = (sistema_actual() + (MODO_ESCRITURA if herramientas.MODO["escritura"] else "")
+                   + contexto_actual(self.memoria))
         base = ([{"role": "system", "content": sistema}]
                 + self.memoria.recientes(MEMORIA_TURNOS * 4))
         turno = [{"role": "user", "content": pregunta}]
@@ -455,7 +478,7 @@ class Cerebro:
         try:
             r = requests.post(OLLAMA_URL, json={
                 "model": MODELO_LLM, "stream": False, "think": False, "format": esquema,
-                "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": CONTEXTO},
+                "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": herramientas.ctx_actual()},
                 "messages": [{"role": "user", "content": prompt}]}, timeout=120)
             datos = json.loads(r.json()["message"]["content"]).get("datos", [])
             for d in datos[:5]:
@@ -479,7 +502,7 @@ class Cerebro:
         try:
             r = requests.post(OLLAMA_URL, json={
                 "model": MODELO_LLM, "stream": False, "think": False, "keep_alive": "30m",
-                "options": {"temperature": 0.2, "num_ctx": CONTEXTO}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
+                "options": {"temperature": 0.2, "num_ctx": herramientas.ctx_actual()}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
             nuevo = limpiar(r.json()["message"]["content"])
             if 20 < len(nuevo) < 2000:
                 self.memoria.resumen = nuevo
@@ -490,7 +513,7 @@ class Cerebro:
     def precargar(self):
         try:
             requests.post(OLLAMA_URL, json={"model": MODELO_LLM, "messages": [], "keep_alive": "30m",
-                                            "options": {"num_ctx": CONTEXTO}}, timeout=120)
+                                            "options": {"num_ctx": herramientas.ctx_actual()}}, timeout=120)
         except Exception as e:
             print(f"  [!] No pude conectar con Ollama: {e}")
 
@@ -502,12 +525,15 @@ class Oido:
     def __init__(self):
         from faster_whisper import WhisperModel
         from openwakeword.model import Model as WakeModel
-        try:
-            self.whisper = WhisperModel(MODELO_WHISPER, device="cuda", compute_type="float16")
-            dispositivo = "GPU"
-        except Exception:
+        self.whisper, dispositivo = None, "CPU"
+        if CFG["whisper_dispositivo"] in ("auto", "cuda"):
+            try:
+                self.whisper = WhisperModel(MODELO_WHISPER, device="cuda", compute_type="float16")
+                dispositivo = "GPU"
+            except Exception:
+                pass                       # sin NVIDIA / sin CUDA: CPU
+        if self.whisper is None:
             self.whisper = WhisperModel(MODELO_WHISPER, device="cpu", compute_type="int8")
-            dispositivo = "CPU"
         # calentamiento: la primera pasada en la GPU compila y tarda, mejor hacerla ya
         list(self.whisper.transcribe(np.zeros(SR, dtype=np.float32), language="es")[0])
         print(f"  Whisper '{MODELO_WHISPER}' listo en {dispositivo}")
@@ -675,11 +701,16 @@ class Nucleo:
 
     # ---------------- utilidades ----------------
     def nombre(self):
+        """Cómo saludarlo: el trato elegido en la configuración ("señor", su nombre...)."""
+        if CFG.get("trato"):
+            return CFG["trato"]
+        if CFG.get("nombre_usuario"):
+            return CFG["nombre_usuario"]
         for d in self.memoria.datos:
             m = re.match(r"El usuario se llama (\w+)", d["texto"])
             if m:
                 return m.group(1)
-        return NOMBRE_USUARIO
+        return "señor"
 
     def _estado(self, estado, texto):
         emitir("estado", estado=estado, texto=texto)
@@ -709,6 +740,10 @@ class Nucleo:
         resp = (self.oido.escuchar(espera_inicio=8) or "").lower() if self.oido else ""
         print(f"  (respuesta: {resp})")
         return bool(re.match(r"\s*(s[ií]|dale|claro|adelante|hazlo|ok|okay|confirmo)\b", resp))
+
+    def modo_escritura(self, activo):
+        herramientas.MODO["escritura"] = bool(activo)
+        print(f"\n  [modo escritura: {'activado' if activo else 'desactivado'}]")
 
     def responder_confirmacion(self, cid, ok):
         if cid in self._confirmaciones:
@@ -762,7 +797,8 @@ class Nucleo:
                 print(f"  [!] Sin micrófono: {e}")
                 emitir("sistema", texto=f"No pude abrir el micrófono ({e}). Puedes escribirme.")
         emitir("listo", memoria=len(self.memoria.datos), herramientas=len(herramientas.HERRAMIENTAS),
-               documentos=len(self.biblioteca.archivos))
+               documentos=len(self.biblioteca.archivos), configurado=bool(CFG.get("configurado")))
+        self.voz.activa = self.voz.activa and bool(CFG.get("voz_activa", True))
 
         saludo = f"Todos los sistemas en línea, {self.nombre()}. Estoy a su disposición."
         print(f"\nJARVIS: {saludo}")
@@ -784,7 +820,11 @@ class Nucleo:
         emitir("jarvis_inicio")
         print("JARVIS: ", end="", flush=True)
         try:
-            respuesta = self.cerebro.responder(pregunta, self.voz.decir)
+            # en modo escritura las respuestas son largas: se leen en pantalla, no en voz alta
+            hablar = (lambda _f: None) if herramientas.MODO["escritura"] else self.voz.decir
+            respuesta = self.cerebro.responder(pregunta, hablar)
+            if herramientas.MODO["escritura"] and respuesta.strip():
+                self.voz.decir("Listo, está en pantalla.")
         except Exception as e:
             respuesta = "Lo siento, perdí la conexión con mi núcleo de razonamiento."
             print(f"\n  [!] {e}")

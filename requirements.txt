@@ -21,3 +21,5 @@ nvidia-cudnn-cu12==9.28.1.4
 mcp==2.3.0
 mcp-server-fetch==2026.11.27
 spotify-mcp==0.1.0
+pyautogui==0.9.54
+pyperclip==1.11.0

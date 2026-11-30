@@ -32,3 +32,9 @@ mcp_log.txt
 
 # programas movidos desde C: (Ollama)
 programas/
+
+# configuración personal de cada instalación
+config.json
+config.json.tmp
+# bitácora del control del PC
+bitacora_pc.txt
