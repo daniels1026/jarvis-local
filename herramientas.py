@@ -27,10 +27,33 @@ _avisar = print     # jarvis.py lo reemplaza por la voz (para recordatorios)
 _memoria = None     # jarvis.py inyecta el objeto Memoria
 _biblioteca = None  # jarvis.py inyecta la Biblioteca de documentos
 _confirmar = lambda texto: False   # jarvis.py inyecta cómo pedir confirmación (ventana / voz / consola)
+_emitir = lambda tipo, **datos: None  # jarvis.py inyecta su bus de eventos (para la interfaz)
+
+# Rutas que JARVIS nunca lee ni abre: credenciales, claves, contraseñas guardadas del navegador.
+_RUTAS_PROHIBIDAS = re.compile(
+    r"[\\/](\.ssh|\.aws|\.azure|\.gnupg|\.claude|\.docker|\.kube)([\\/]|$)|"
+    r"(^|[\\/])\.env(\.|$)|id_rsa|id_ed25519|\.pem$|\.key$|\.pfx$|\.kdbx$|credentials|"
+    r"mcp\.local\.json|Login Data|Cookies|Local State|Web Data|key\d\.db|logins\.json|"
+    r"[\\/]Microsoft[\\/](Credentials|Protect)", re.I)
 
 
-def configurar(avisar=None, memoria=None, biblioteca=None, confirmar=None):
-    global _avisar, _memoria, _biblioteca, _confirmar
+def ruta_prohibida(ruta):
+    """True si la ruta apunta a credenciales o datos de acceso (ideas de ethanplusai/adewaskar jarvis)."""
+    try:
+        r = os.path.abspath(str(ruta))
+    except Exception:
+        r = str(ruta)
+    return bool(_RUTAS_PROHIBIDAS.search(r))
+
+
+_MSG_PROHIBIDA = ("Esa ruta contiene credenciales o datos de acceso y JARVIS no la abre por seguridad. "
+                  "Si el usuario realmente lo necesita, que la abra él mismo.")
+
+
+def configurar(avisar=None, memoria=None, biblioteca=None, confirmar=None, emitir=None):
+    global _avisar, _memoria, _biblioteca, _confirmar, _emitir
+    if emitir:
+        _emitir = emitir
     if avisar:
         _avisar = avisar
     if memoria:
@@ -362,6 +385,8 @@ def buscar_archivos(nombre, carpeta=None):
              ruta=("string", "Ruta completa o nombre de carpeta conocida", True))
 def abrir_archivo(ruta):
     destino = _CARPETAS.get(_norm(ruta), ruta)
+    if ruta_prohibida(destino):
+        return _MSG_PROHIBIDA
     if not os.path.exists(destino):
         return f"No existe: {ruta}. Usa buscar_archivos primero para encontrar la ruta exacta."
     os.startfile(destino)
@@ -607,6 +632,8 @@ def calculadora(expresion):
              ruta=("string", "Ruta completa del archivo", True))
 def leer_archivo(ruta):
     import documentos
+    if ruta_prohibida(ruta):
+        return _MSG_PROHIBIDA
     if not os.path.exists(ruta):
         return f"No encontré el archivo {ruta}."
     texto = "\n".join(t for _, t in documentos.leer_archivo(ruta)).strip()
@@ -621,6 +648,8 @@ def leer_archivo(ruta):
              contenido=("string", "Texto completo a guardar", True))
 def crear_archivo(nombre, contenido):
     ruta = nombre if os.path.isabs(nombre) else os.path.join(_CARPETAS["escritorio"], nombre)
+    if ruta_prohibida(ruta):
+        return _MSG_PROHIBIDA
     aviso = " (YA EXISTE y se reemplazará)" if os.path.exists(ruta) else ""
     if not _confirmar(f"Jarvis quiere escribir el archivo {ruta}{aviso}. ¿Lo permite?"):
         return "El usuario NO autorizó crear el archivo. No insistas."
@@ -670,6 +699,8 @@ def ver_pantalla(pregunta):
              pregunta=("string", "Qué quiere saber el usuario sobre la imagen", True))
 def analizar_imagen(ruta, pregunta):
     import vision
+    if ruta_prohibida(ruta):
+        return _MSG_PROHIBIDA
     _avisar("Analizando la imagen.")
     return (vision.ver_imagen(ruta, pregunta)
             + "\n\n(Responde a la pregunta del usuario en 1 a 3 frases, solo con lo relevante.)")
@@ -701,6 +732,8 @@ def consultar_documentos(pregunta):
 def aprender_documento(ruta):
     if not _biblioteca:
         return "La biblioteca de documentos no está disponible."
+    if ruta_prohibida(ruta):
+        return _MSG_PROHIBIDA
     _avisar("Leyendo el documento, esto puede tardar un poco.")
     return _biblioteca.agregar(ruta)
 
@@ -708,3 +741,20 @@ def aprender_documento(ruta):
 @herramienta("Lista los documentos que hay en la biblioteca personal.")
 def listar_documentos():
     return _biblioteca.listar() if _biblioteca else "La biblioteca no está disponible."
+
+
+# =============================================================================
+# INTERFAZ  (idea de adewaskar/jarvis: que la voz pueda cambiar el aspecto del HUD)
+# =============================================================================
+_TEMAS = {"azul": [51, 214, 255], "rojo": [255, 70, 85], "verde": [77, 255, 160], "morado": [180, 120, 255],
+          "dorado": [255, 196, 70], "naranja": [255, 140, 50], "blanco": [225, 235, 245], "rosa": [255, 105, 190]}
+
+
+@herramienta("Cambia el color de la interfaz gráfica de JARVIS (el reactor y los detalles).",
+             color=("string", "Color del tema", True, list(_TEMAS)))
+def tema_interfaz(color):
+    c = _TEMAS.get(_norm(color))
+    if not c:
+        return f"No tengo el color {color}. Disponibles: {', '.join(_TEMAS)}."
+    _emitir("tema", rgb=c, nombre=_norm(color))
+    return f"Interfaz en color {_norm(color)}."

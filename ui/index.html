@@ -396,6 +396,17 @@ window.jarvisEvento = function (ev) {
       $("textoConfirmar").textContent = ev.texto; $("veloConfirmar").classList.add("visible");
       $("veloConfirmar").dataset.id = ev.id; $("btnNo").focus(); break;
     case "salir": ponerEstado("cargando", "Desconectando…"); break;
+    case "tema": {
+      // cambia el color principal del HUD (los estados pensando/acción/error mantienen el suyo)
+      const [r, g, b] = ev.rgb;
+      for (const k of ["esperando", "hablando"]) COLORES[k] = [r, g, b];
+      COLORES.escuchando = [Math.min(255, r + 60), Math.min(255, g + 40), Math.min(255, b + 40)];
+      document.documentElement.style.setProperty("--cyan", `rgb(${r},${g},${b})`);
+      document.documentElement.style.setProperty("--line", `rgba(${r},${g},${b},0.16)`);
+      document.documentElement.style.setProperty("--line-strong", `rgba(${r},${g},${b},0.38)`);
+      try { localStorage.setItem("jarvis_tema", JSON.stringify(ev.rgb)); } catch (e) {}
+      break;
+    }
   }
 };
 
@@ -448,6 +459,10 @@ setInterval(reloj, 1000); reloj();
 setInterval(refrescarStats, 2500);
 
 window.addEventListener("pywebviewready", () => { api().listo(); refrescarStats(); });
+try {   // recordar el último color elegido por voz
+  const t = JSON.parse(localStorage.getItem("jarvis_tema") || "null");
+  if (Array.isArray(t)) window.jarvisEvento({ tipo: "tema", rgb: t });
+} catch (e) {}
 ponerEstado("cargando", "Iniciando sistemas…");
 </script>
 </body>
