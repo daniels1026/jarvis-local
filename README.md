@@ -4,6 +4,8 @@ Un asistente tipo Jarvis que corre **todo en tu PC**:
 - **Sin costo y sin límite de mensajes ni de tokens.** No hay suscripción ni API de pago.
 - **Privado.** Tus conversaciones y documentos no salen de tu computador. Solo usa internet cuando le pides buscar algo.
 - **Por voz o por texto.** Le hablas ("Jarvis, abre Spotify") o le escribes.
+- **Analiza datos y maneja Excel.** Hace estadística de tesis, gráficos y tablas.
+- **Escribe correos y crea imágenes**, todo local.
 - **Te ayuda a escribir.** Tiene un modo para tesis y documentos largos en Word.
 - **Usa el PC como una persona.** Mueve el mouse y escribe, siempre con tu permiso.
 
@@ -85,6 +87,10 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | Ver la pantalla | "Mira mi pantalla, ¿qué error es este?" |
 | **Usar el PC** | "En el Bloc de notas escribe la lista del mercado", "abre la configuración de sonido" |
 | **Tesis y Word** | "Muéstrame la estructura de mi tesis", "revisa la ortografía del capítulo 2", "formatea en APA este libro…" |
+| **Datos y estadística** | "Analiza encuesta.xlsx", "¿hay diferencia significativa entre grupos?", "haz una regresión" |
+| **Excel** | "Resume este Excel", "haz una tabla de ventas con un gráfico de barras" |
+| **Correos** | "Escríbele a mi profesor que…" (crea un borrador), "envíalo" (con confirmación) |
+| **Crear imágenes** | "Crea una imagen de un logo minimalista de un búho" |
 | Tus documentos | "¿Qué dice mi contrato sobre el arriendo?", "según mis apuntes…" |
 | Archivos y comandos | "Busca mis archivos que se llamen factura", "¿cuál es mi IP?" (te pide permiso) |
 | Sonido y sistema | "Sube el volumen", "pausa la música", "¿cómo está mi PC?", "apaga el PC en 10 minutos" |
@@ -121,6 +127,40 @@ Jarvis toma una captura de pantalla y el modelo de visión decide la siguiente a
 - Se puede desactivar en AJUSTES.
 
 **Limitación honesta:** con un modelo de visión de 4B la puntería es limitada. Funciona bien en tareas simples, como escribir en un programa o pulsar un botón visible. En tareas largas o con muchos elementos pequeños, puede equivocarse.
+
+---
+
+## 📊 Análisis de datos y estadística
+Pídele cosas como "analiza mi encuesta.xlsx", "¿hay diferencia significativa entre los grupos?" o "haz una regresión de la nota según las horas de estudio". Jarvis:
+1. Mira el archivo con `excel_resumen`: columnas, tipos, vacíos y primeras filas.
+2. **Escribe y ejecuta código Python** (pandas, scipy, statsmodels, matplotlib) en un proceso aparte, con límite de 2 minutos y su propia carpeta `trabajo/`.
+3. Te **explica los resultados en lenguaje sencillo**: qué significa el valor p, si la diferencia es grande o pequeña, etc.
+
+Cubre lo típico de una tesis: descriptivos, prueba t, ANOVA, chi-cuadrado, correlación, regresión lineal y logística, y pruebas de normalidad. **Los gráficos aparecen en la ventana**; haz clic para abrirlos.
+
+**Seguridad:** si el código intenta borrar archivos, usar la red, ejecutar programas o escribir fuera de `trabajo/`, te pide permiso mostrándote el código.
+
+## 📗 Excel
+- `excel_resumen`: resume cualquier `.xlsx` o `.csv`.
+- `excel_escribir_tabla`: escribe tablas con formato (encabezados, filtros, columnas ajustadas).
+- `excel_formula`: pone fórmulas, como `=SUM(B2:B10)`.
+- `excel_grafico`: crea gráficos de barras, líneas, torta o dispersión.
+
+Trabaja sobre el **archivo**, no sobre la ventana de Excel. **Nunca modifica tu original sin permiso**: guarda los cambios en una copia `nombre_jarvis.xlsx`, junto al original. Para cosas más complejas usa el análisis de datos, que también escribe Excel.
+
+## ✉️ Correos
+- **Borrador (recomendado):** "escríbele a mi profesor que le envío el avance mañana" crea un **borrador**. Se abre en Outlook (si lo tienes) o en tu programa de correo para que lo revises y lo envíes tú. No necesita contraseñas.
+- **Enviar directo:** solo si tú lo configuras, y **siempre** te muestra destinatario, asunto y texto antes de enviar. Hay dos formas:
+  - Con **Outlook clásico**.
+  - Con tu cuenta en **`correo.local.json`**: se crea la primera vez y no se sube a GitHub. Para Gmail, activa la verificación en 2 pasos y crea una **contraseña de aplicación** en [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords). **Nunca pongas tu contraseña normal.**
+
+## 🎨 Crear imágenes
+"Crea una imagen de un logo minimalista de un búho" genera la imagen **en tu PC** con Stable Diffusion Turbo, la guarda en `imagenes/` y la muestra en la ventana.
+- Se instala sola si tienes una NVIDIA con 6 GB o más. Para forzarla: `instalar.ps1 -ConImagenes`.
+- La primera vez descarga el modelo, unos 2,5 GB.
+- En tarjetas de 8 GB, Jarvis **saca el cerebro de la tarjeta de video** mientras dibuja, porque no caben los dos. La siguiente pregunta tarda unos segundos más mientras se recarga.
+- **Calidad honesta:** sirve para ideas, ilustraciones y fondos. No iguala a Midjourney ni a DALL·E, y el texto dentro de las imágenes sale mal.
+- **Analizar imágenes** (que ya tenías): "analiza la foto C:\…\foto.jpg" o "¿qué dice esta captura?".
 
 ---
 
@@ -171,6 +211,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 - **No me escucha:** abre *Diagnóstico.bat* y habla durante la prueba. Si el pico de sonido sale en 0, revisa el mute del micrófono. Algunos audífonos con supresión de ruido entregan silencio total cuando nadie habla; eso es normal.
 - **La ventana no abre:** revisa `jarvis_log.txt`.
 - **La primera respuesta o la primera vez que mira la pantalla tarda:** está cargando el modelo en la tarjeta de video. Las siguientes son rápidas.
+- **"Una directiva de Control de aplicaciones bloqueó este archivo":** es *Smart App Control* de Windows 11, que bloquea versiones muy nuevas de algunas librerías. Jarvis fija versiones conocidas en `requirements.txt` (por ejemplo `pandas==2.2.3`); **no desactives esa protección**.
 - **Va muy lento:** sin tarjeta NVIDIA todo corre en el procesador. En `config.json` puedes usar un modelo más pequeño (`"modelo_llm": "qwen3:1.7b"`).
 
 ## Arquitectura
@@ -179,7 +220,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
                                               │
  interfaz (pywebview) ◄─ eventos ─ Núcleo ────┤
                                               ▼
-            Ollama (qwen3) + 32 herramientas + MCP ──► Piper (voz)
+            Ollama (qwen3) + 40 herramientas + MCP ──► Piper (voz)
               │            │            │           │            │
         qwen3-vl (visión  embeddings   internet   Word/tesis   mouse y teclado
         y control del PC) (documentos)
@@ -193,6 +234,9 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `herramientas.py` | Herramientas del PC, internet, archivos y memoria |
 | `escritura.py` | Modo tesis: Word por secciones, revisión y referencias |
 | `control_pc.py` | Control del mouse y el teclado guiado por visión |
+| `analisis.py` · `excel.py` | Análisis de datos (intérprete de Python) y Excel |
+| `correo.py` · `imagenes.py` + `imagen_worker.py` | Correos (borrador o envío) y creación de imágenes |
+| `modo_servidor.ps1` | Prestar el cerebro de este PC a otros de la casa |
 | `memoria.py` · `documentos.py` · `vision.py` · `mcp_cliente.py` | Memoria, biblioteca de documentos, visión y MCP |
 | `instalar.ps1` / `Instalar.bat` | Instalador |
 

@@ -11,7 +11,9 @@ param(
     [switch]$SinDiagnostico,    # no correr el diagnóstico al final
     [switch]$Cliente,           # usar el cerebro de OTRO PC de la casa (este PC no necesita tarjeta de video)
     [string]$Servidor = "",     # IP del PC servidor, ej: 192.168.1.156
-    [switch]$Local              # forzar cerebro propio (no preguntar)
+    [switch]$Local,             # forzar cerebro propio (no preguntar)
+    [switch]$ConImagenes,       # instalar la creación de imágenes aunque no haya tarjeta NVIDIA
+    [switch]$SinImagenes        # no instalar la creación de imágenes (ahorra ~5 GB)
 )
 
 $ErrorActionPreference = "Stop"
@@ -165,6 +167,17 @@ $tmpReq = Join-Path $env:TEMP "jarvis_requirements.txt"; $req | Set-Content $tmp
 if ($LASTEXITCODE) { Falla "Falló la instalación de librerías (revisa tu conexión a internet)." }
 Bien "Librerías instaladas"
 
+# creación de imágenes (PyTorch + diffusers, ~5 GB): por defecto solo con tarjeta NVIDIA de 6 GB o más
+$imagenes = $ConImagenes -or ((-not $SinImagenes) -and $vramMB -ge 6000)
+if ($imagenes) {
+    Write-Host "    Instalando la creación de imágenes (PyTorch con CUDA y diffusers, varios GB)..."
+    if ($vramMB -ge 4000) { & $vpy -m pip install -q torch --index-url https://download.pytorch.org/whl/cu128 }
+    else { & $vpy -m pip install -q torch }
+    & $vpy -m pip install -q diffusers transformers accelerate
+    if ($LASTEXITCODE) { Aviso "No se pudo instalar la creación de imágenes; el resto de Jarvis funciona igual." }
+    else { Bien "Creación de imágenes instalada (el modelo, ~2,5 GB, se descarga la primera vez que la uses)" }
+} else { Aviso "Creación de imágenes no instalada (sin tarjeta NVIDIA de 6 GB). Actívala con: instalar.ps1 -ConImagenes" }
+
 # -----------------------------------------------------------------------------
 Paso "5/8  Modelos de IA (la primera vez tarda: son varios GB)"
 # -----------------------------------------------------------------------------
@@ -211,9 +224,10 @@ Paso "7/8  Configuración"
 # -----------------------------------------------------------------------------
 $dispositivo = if ($vramMB -ge 4000) { "auto" } else { "cpu" }
 $modoCliente = if ($Cliente) { "True" } else { "False" }
+$modeloImagen = if ($vramMB -ge 12000) { "stabilityai/sdxl-turbo" } else { "stabilityai/sd-turbo" }
 $cfg = @"
 import config
-c = config.guardar({"modelo_llm": "$llm", "modelo_vision": "$vis", "modelo_embed": "$embed",
+c = config.guardar({"modelo_imagen": "$modeloImagen", "modelo_llm": "$llm", "modelo_vision": "$vis", "modelo_embed": "$embed",
                     "modelo_whisper": "$whisper", "whisper_dispositivo": "$dispositivo", "contexto": $ctx,
                     "ollama_url": "$ollamaUrl", "modo_cliente": $modoCliente})
 print("    config.json listo (nombre y trato se piden al abrir Jarvis)")

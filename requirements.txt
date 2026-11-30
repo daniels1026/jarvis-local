@@ -17,6 +17,13 @@ pywebview==6.2.1
 # CUDA para Whisper en GPU NVIDIA (opcional: sin esto usa la CPU)
 nvidia-cublas-cu12==12.9.2.10
 nvidia-cudnn-cu12==9.28.1.4
+# análisis de datos y Excel (pandas 2.2.3: Smart App Control de Windows 11 bloquea versiones muy nuevas)
+pandas==2.2.3
+scipy==1.18.1
+statsmodels==0.15.0
+matplotlib==3.11.2
+openpyxl==3.1.5
+pywin32==312
 # MCP: cliente y servidores locales
 mcp==2.3.0
 mcp-server-fetch==2026.11.27

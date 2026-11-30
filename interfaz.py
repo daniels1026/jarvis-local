@@ -81,6 +81,13 @@ class Api:
                 "memoria": len(self._nucleo.memoria.datos) if self._nucleo and hasattr(self._nucleo, "memoria") else 0,
                 "docs": len(self._nucleo.biblioteca.archivos) if self._nucleo and hasattr(self._nucleo, "biblioteca") else 0}
 
+    def abrir_ruta(self, ruta):
+        """Abre una imagen o gráfico mostrado en el chat (solo de las carpetas de Jarvis)."""
+        r = os.path.abspath(str(ruta))
+        permitidas = [os.path.join(BASE, d) for d in ("trabajo", "imagenes")]
+        if any(r.lower().startswith(p.lower()) for p in permitidas) and os.path.exists(r):
+            os.startfile(r)
+
     def abrir_carpeta(self, cual):
         rutas = {"documentos": os.path.join(BASE, "documentos"), "proyecto": BASE}
         os.startfile(rutas.get(cual, BASE))

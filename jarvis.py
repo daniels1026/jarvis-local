@@ -41,6 +41,10 @@ import sounddevice as sd
 import herramientas
 import escritura  # noqa: F401  (registra las herramientas de Word/tesis)
 import control_pc  # noqa: F401  (registra controlar_pc)
+import analisis  # noqa: F401  (análisis de datos)
+import excel  # noqa: F401  (Excel)
+import correo  # noqa: F401  (correos)
+import imagenes  # noqa: F401  (crear imágenes)
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -141,10 +145,11 @@ MODO ESCRITURA ACTIVO: el usuario está trabajando en un documento largo (tesis,
 - Al escribir texto para su tesis, propón borradores que el usuario pueda revisar; no presentes como hechos afirmaciones que necesitan una fuente."""
 
 # Herramientas que traen contenido de afuera (puede contener instrucciones maliciosas escondidas)
-LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
+LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
                    "buscar_archivos"}
 # Acciones que, después de leer contenido externo, necesitan permiso explícito
-ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "abrir_aplicacion", "cerrar_aplicacion", "abrir_web", "abrir_archivo", "energia",
+ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar",
+                        "excel_escribir_tabla", "excel_formula", "excel_grafico", "abrir_aplicacion", "cerrar_aplicacion", "abrir_web", "abrir_archivo", "energia",
                         "aprender_documento", "recordatorio"}
 
 

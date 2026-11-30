@@ -42,6 +42,10 @@ POR_DEFECTO = {
     "umbral_wake": 0.5,
     "barge_in": True,
 
+    # crear imágenes (diffusers): sd-turbo (512 px, rápido, ~2.5 GB) o sdxl-turbo (1024 px, ~7 GB, tarjeta de 12 GB+)
+    "modelo_imagen": "stabilityai/sd-turbo",
+    "pasos_imagen": 4,
+
     # control del PC (mouse y teclado guiados por visión)
     "control_pc": True,
     "control_pc_max_pasos": 15,

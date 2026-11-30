@@ -82,6 +82,9 @@
   .herr { align-self: flex-start; font-family: var(--mono); font-size: 12px; color: var(--green); padding: 4px 10px;
           border: 1px dashed rgba(77,255,160,.35); border-radius: 4px; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: entra .25s ease-out; }
   .herr small { color: var(--muted); }
+  .img-chat { align-self: flex-start; margin: 0; max-width: 92%; animation: entra .25s ease-out; }
+  .img-chat img { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; border: 1px solid var(--line-strong); cursor: zoom-in; background: #fff; }
+  .img-chat figcaption { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
   .nota { align-self: center; font-size: 13px; color: var(--muted); text-align: center; padding: 2px 8px; }
   .nota.aviso { color: var(--amber); }
   @keyframes entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -456,6 +459,19 @@ window.jarvisEvento = function (ev) {
       $("textoConfirmar").textContent = ev.texto; $("veloConfirmar").classList.add("visible");
       $("veloConfirmar").dataset.id = ev.id; $("btnNo").focus(); break;
     case "salir": ponerEstado("cargando", "Desconectando…"); break;
+    case "imagen": {
+      // gráficos del análisis de datos e imágenes generadas: se muestran en el chat (clic = abrir)
+      const fig = document.createElement("figure"); fig.className = "img-chat";
+      const img = document.createElement("img");
+      img.src = "file:///" + String(ev.ruta).replace(/\\/g, "/") + "?t=" + Date.now();
+      img.alt = ev.titulo || "imagen"; img.title = "Clic para abrir: " + ev.ruta;
+      img.onclick = () => api() && api().abrir_ruta(ev.ruta);
+      const cap = document.createElement("figcaption"); cap.textContent = ev.titulo || "";
+      fig.appendChild(img); fig.appendChild(cap);
+      chat.insertBefore(fig, burbujaActual || null); alFinal();
+      img.onload = alFinal;
+      break;
+    }
     case "tema": {
       // cambia el color principal del HUD (los estados pensando/acción/error mantienen el suyo)
       const [r, g, b] = ev.rgb;

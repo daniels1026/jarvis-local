@@ -38,3 +38,8 @@ config.json
 config.json.tmp
 # bitácora del control del PC
 bitacora_pc.txt
+
+# cuenta de correo local (contraseña de aplicación) y carpetas de trabajo
+correo.local.json
+trabajo/
+imagenes/
