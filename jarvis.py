@@ -948,9 +948,10 @@ class Nucleo:
                         print("[ Escuchando... ]")
                         pregunta, por_voz = self.oido.escuchar(espera_inicio=6), True
                         if not pregunta:
-                            pitido(440)
-                            emitir("sistema", texto="No te escuché.")
-                            continue
+                            if tipo == "hablar":      # lo pidió el usuario: avisarle
+                                pitido(440)
+                                emitir("sistema", texto="No te escuché. Pulsa Hablar y habla un poco más fuerte.")
+                            continue                  # activación falsa (música, ruido): volver a esperar en silencio
                         print(f"Tú: {pregunta}")
                 if not pregunta:
                     continue

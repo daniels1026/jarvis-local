@@ -332,11 +332,12 @@ function dibujar(ahora) {
   // nivel de audio: voz de Jarvis (envolvente) o micrófono
   let objetivo = 0;
   if (envolvente) {
-    const i = Math.floor((ahora - envInicio) / envPaso);
+    const i = Math.max(0, Math.floor((ahora - envInicio) / envPaso));   // el cuadro puede empezar 1 ms antes del evento
     if (i < envolvente.length) objetivo = envolvente[i] * 1.6; else envolvente = null;
   }
   if (estado === "escuchando" || estado === "esperando") objetivo = Math.max(objetivo, nivelMic * 1.4);
-  nivelVoz += (Math.min(1, objetivo) - nivelVoz) * Math.min(1, dt * 14);
+  nivelVoz += (Math.min(1, objetivo || 0) - nivelVoz) * Math.min(1, dt * 14);
+  if (!Number.isFinite(nivelVoz)) nivelVoz = 0;   // un NaN borraría el reactor para siempre
 
   const vel = { cargando: .25, esperando: .35, escuchando: .6, pensando: 2.2, accion: 1.6, hablando: .7, error: .2 }[estado] || .4;
   giro += dt * vel; pulso += dt;
