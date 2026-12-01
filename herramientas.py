@@ -403,12 +403,46 @@ def abrir_archivo(ruta):
 # =============================================================================
 # SISTEMA
 # =============================================================================
-@herramienta("Da el estado del PC: uso de CPU, memoria RAM, espacio en discos, batería y los programas "
-             "que más memoria consumen.")
+_SPECS = None
+
+
+def _especificaciones():
+    """Modelo del PC: procesador, tarjeta de video, RAM y Windows (se consulta una sola vez)."""
+    global _SPECS
+    if _SPECS is None:
+        ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+              "$c=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; "
+              "$g=(Get-CimInstance Win32_VideoController | ForEach-Object Name) -join ' + '; "
+              "$o=(Get-CimInstance Win32_OperatingSystem).Caption; "
+              "$m=(Get-CimInstance Win32_ComputerSystem); "
+              "\"$c|$g|$o|$($m.Manufacturer) $($m.Model)\"")
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=20,
+                                 creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode("utf-8", "ignore").strip()
+            cpu, gpu, so, equipo = (out.split("|") + ["", "", "", ""])[:4]
+        except Exception:
+            cpu = gpu = so = equipo = ""
+        vram = ""
+        try:
+            v = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader"],
+                               capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+            vram = v.stdout.decode().strip().splitlines()[0]
+        except Exception:
+            pass
+        _SPECS = (f"Procesador: {cpu.strip() or 'desconocido'} ({psutil.cpu_count(logical=False)} núcleos). "
+                  f"Tarjeta de video: {gpu or 'desconocida'}{f' ({vram})' if vram else ''}. "
+                  f"RAM: {psutil.virtual_memory().total / 2**30:.0f} GB. Sistema: {so}. Equipo: {equipo.strip()}.")
+    return _SPECS
+
+
+@herramienta("Da información del PC: QUÉ computador es (procesador, tarjeta de video, RAM, versión de Windows) y "
+             "su estado actual (uso de CPU y RAM, espacio en discos, batería y programas que más memoria consumen). "
+             "Úsala si preguntan '¿qué computador tengo?', '¿cómo está mi PC?', '¿qué tarjeta de video tengo?'.")
 def info_sistema():
     cpu = psutil.cpu_percent(interval=0.5)
     ram = psutil.virtual_memory()
-    partes = [f"CPU al {cpu:.0f}%", f"RAM {ram.used / 2**30:.1f} de {ram.total / 2**30:.1f} GB ({ram.percent:.0f}%)"]
+    partes = [_especificaciones(), f"Uso ahora: CPU al {cpu:.0f}%",
+              f"RAM {ram.used / 2**30:.1f} de {ram.total / 2**30:.1f} GB ({ram.percent:.0f}%)"]
     for d in psutil.disk_partitions():
         try:
             u = psutil.disk_usage(d.mountpoint)

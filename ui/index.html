@@ -297,6 +297,9 @@ new ResizeObserver(ajustar).observe(cv);
 let t0 = performance.now(), giro = 0, pulso = 0;
 function dibujar(ahora) {
   const dt = Math.min(0.05, (ahora - t0) / 1000); t0 = ahora;
+  // si la ventana se abrió minimizada o cambió de tamaño, el lienzo puede haber quedado en 0: reajustar
+  const rr = cv.getBoundingClientRect(), dd = window.devicePixelRatio || 1;
+  if (Math.abs(cv.width - rr.width * dd) > 2 || Math.abs(cv.height - rr.height * dd) > 2) ajustar();
   const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2;
   // color suave hacia el del estado
   const obj = COLORES[estado];

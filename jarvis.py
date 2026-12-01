@@ -33,6 +33,7 @@ os.environ.setdefault("HF_HOME", os.path.join(os.path.dirname(os.path.abspath(__
 
 import json
 from datetime import datetime
+from difflib import SequenceMatcher
 
 import numpy as np
 import requests
@@ -229,6 +230,9 @@ class Voz:
         texto = sin_muletillas(limpiar(sin_pseudollamadas(texto)))
         if texto and self.activa and self.cargada:
             self.cola.put((self.generacion, texto))
+            # recordar lo que dijo: si el micrófono lo capta por los parlantes, es eco y se ignora
+            Oido.eco.append((time.time(), texto))
+            del Oido.eco[:-12]
 
     def detener(self):
         self.generacion += 1
@@ -598,7 +602,7 @@ class Oido:
             self.wake.reset()
         usar_oww = ACTIVACION in ("ambos", "hey_jarvis") and self.wake is not None
         usar_es = ACTIVACION in ("ambos", "espanol") or self.wake is None
-        umbral = max(self.ruido * 2.5, 300)
+        umbral = max(self.ruido * 2.5, 450)
         dur = CHUNK / SR
         frase, silencio = [], 0.0
         while True:
@@ -621,7 +625,9 @@ class Oido:
                 silencio += dur
             if frase and (silencio >= 0.6 or len(frase) * dur >= 8):
                 audio, frase, silencio = np.concatenate(frase), [], 0.0
-                if len(audio) < SR * 0.3:         # ruido muy corto: ignorar
+                fuertes = sum(1 for i in range(0, len(audio), CHUNK)
+                              if np.sqrt(np.mean(audio[i:i + CHUNK].astype(np.float32) ** 2)) > umbral)
+                if fuertes * dur < 0.4:            # ruido corto o golpe: ignorar
                     continue
                 r = self._detectar_nombre(audio)
                 if r is not None:
@@ -632,11 +638,33 @@ class Oido:
     _NOMBRE = re.compile(r"\b(?:oye|hey|ey|hola|ok|okay)?[\s,]*(?:j|y|h|ch|sh|g|ll)[aá]r?[bv]i[sz]h?\b[\s,.!¿?¡]*",
                          re.I)
 
+    # Whisper aprendió de videos: con ruido o silencio "oye" frases típicas de YouTube
+    _ALUCINACION = re.compile(
+        r"suscr[ií]b|gracias por ver|subt[ií]tul|amara\.org|like y comparte|dale like|nos vemos en el pr[oó]ximo|"
+        r"^\W*(bienvenid[oa]s?|gracias|m[uú]sica|aplausos|risas|silencio|uh+|mm+|ah+|eh+|oh+|hmm+)(\W+(uh+|mm+|ah+|eh+|oh+))*\W*$",
+        re.I)
+    eco = []        # [(hora, texto)] lo último que dijo JARVIS: si el micrófono lo "oye", es su propio eco
+
+    def _transcribir(self, audio_f32, beam):
+        segs, _ = self.whisper.transcribe(audio_f32, language="es", beam_size=beam, vad_filter=True,
+                                          initial_prompt="Jarvis.", condition_on_previous_text=False)
+        buenos = [s.text for s in segs
+                  if not (s.no_speech_prob > 0.6 and s.avg_logprob < -0.7) and s.avg_logprob > -1.2]
+        texto = " ".join(buenos).strip()
+        if not texto or self._ALUCINACION.search(texto) or len(re.findall(r"[a-záéíóúñ]{2,}", texto.lower())) == 0:
+            if texto:
+                print(f"\n  [descartado (ruido/alucinación): «{texto}»]")
+            return ""
+        ahora = time.time()
+        for t, dicho in self.eco:
+            if ahora - t < 20 and SequenceMatcher(None, texto.lower(), dicho.lower()).ratio() > 0.55:
+                print(f"\n  [descartado (eco de mi voz): «{texto}»]")
+                return ""
+        return texto
+
     def _detectar_nombre(self, audio):
         """Si en la frase dijeron 'Jarvis', devuelve lo que dijeron después ('' si nada); si no, None."""
-        segs, _ = self.whisper.transcribe(audio.astype(np.float32) / 32768.0, language="es", beam_size=1,
-                                          initial_prompt="Jarvis.", condition_on_previous_text=False)
-        texto = " ".join(s.text for s in segs).strip()
+        texto = self._transcribir(audio.astype(np.float32) / 32768.0, beam=1)
         m = self._NOMBRE.search(texto)
         if not m:
             return None
@@ -647,7 +675,7 @@ class Oido:
     def escuchar(self, espera_inicio=5.0, interrumpir=lambda: False):
         """Graba hasta que dejes de hablar. Devuelve None si nadie habló."""
         self._vaciar()
-        umbral = max(self.ruido * 2.5, 300)
+        umbral = max(self.ruido * 2.5, 450)
         frames, hablando, silencio, t0 = [], False, 0.0, time.time()
         dur = CHUNK / SR
         while True:
@@ -666,12 +694,13 @@ class Oido:
                     break
             elif time.time() - t0 > espera_inicio:
                 return None
+        # exigir voz real: al menos ~0,5 s de sonido fuerte (un golpe o un clic no es una pregunta)
+        fuertes = sum(1 for fr in frames if np.sqrt(np.mean(fr.astype(np.float32) ** 2)) > umbral)
+        if fuertes * dur < 0.5:
+            return None
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
         emitir("estado", estado="pensando", texto="Transcribiendo...")
-        segs, _ = self.whisper.transcribe(audio, language="es", beam_size=5,
-                                          vad_filter=True, initial_prompt="Jarvis.")
-        texto = " ".join(s.text for s in segs).strip()
-        return texto or None
+        return self._transcribir(audio, beam=5) or None
 
 
 def pitido(freq=880, dur=0.12):
