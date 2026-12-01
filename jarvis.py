@@ -602,7 +602,7 @@ class Oido:
             self.wake.reset()
         usar_oww = ACTIVACION in ("ambos", "hey_jarvis") and self.wake is not None
         usar_es = ACTIVACION in ("ambos", "espanol") or self.wake is None
-        umbral = max(self.ruido * 2.5, 450)
+        umbral = self._umbral()
         dur = CHUNK / SR
         frase, silencio = [], 0.0
         while True:
@@ -627,13 +627,18 @@ class Oido:
                 audio, frase, silencio = np.concatenate(frase), [], 0.0
                 fuertes = sum(1 for i in range(0, len(audio), CHUNK)
                               if np.sqrt(np.mean(audio[i:i + CHUNK].astype(np.float32) ** 2)) > umbral)
-                if fuertes * dur < 0.4:            # ruido corto o golpe: ignorar
+                if fuertes * dur < 0.25:            # ruido corto o golpe: ignorar
                     continue
                 r = self._detectar_nombre(audio)
                 if r is not None:
                     if self.wake:
                         self.wake.reset()
                     return r or True
+
+    def _umbral(self):
+        """Volumen mínimo para considerar que es voz.
+        Audífonos con supresión de ruido entregan silencio total (ruido 0): ahí cualquier sonido es voz."""
+        return 200 if self.ruido < 5 else max(self.ruido * 3, 300)
 
     _NOMBRE = re.compile(r"\b(?:oye|hey|ey|hola|ok|okay)?[\s,]*(?:j|y|h|ch|sh|g|ll)[aá]r?[bv]i[sz]h?\b[\s,.!¿?¡]*",
                          re.I)
@@ -675,7 +680,7 @@ class Oido:
     def escuchar(self, espera_inicio=5.0, interrumpir=lambda: False):
         """Graba hasta que dejes de hablar. Devuelve None si nadie habló."""
         self._vaciar()
-        umbral = max(self.ruido * 2.5, 450)
+        umbral = self._umbral()
         frames, hablando, silencio, t0 = [], False, 0.0, time.time()
         dur = CHUNK / SR
         while True:
@@ -695,8 +700,10 @@ class Oido:
             elif time.time() - t0 > espera_inicio:
                 return None
         # exigir voz real: al menos ~0,5 s de sonido fuerte (un golpe o un clic no es una pregunta)
-        fuertes = sum(1 for fr in frames if np.sqrt(np.mean(fr.astype(np.float32) ** 2)) > umbral)
-        if fuertes * dur < 0.5:
+        niveles = [float(np.sqrt(np.mean(fr.astype(np.float32) ** 2))) for fr in frames]
+        fuertes = sum(1 for n in niveles if n > umbral)
+        print(f"\n  [voz: {fuertes * dur:.1f} s sobre {umbral:.0f}, pico {max(niveles):.0f}]")
+        if fuertes * dur < 0.3:
             return None
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
         emitir("estado", estado="pensando", texto="Transcribiendo...")
