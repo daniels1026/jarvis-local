@@ -246,7 +246,7 @@ def word_revisar_seccion(ruta, seccion, enfoque="todo"):
               "No inventes referencias ni datos: si algo necesita cita, di 'necesita cita' sin proponer autores.\n\n"
               f"TEXTO:\n{texto}")
     r = requests.post(config.ollama("/api/chat"), json={
-        "model": CFG["modelo_llm"], "stream": False, "think": False, "keep_alive": "30m",
+        "model": CFG["modelo_llm"], "stream": False, "think": False, "keep_alive": "15m",
         "options": {"temperature": 0.2, "num_ctx": int(H.ctx_actual())},
         "messages": [{"role": "user", "content": prompt}]}, timeout=600)
     r.raise_for_status()

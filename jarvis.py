@@ -316,7 +316,7 @@ class Cerebro:
     def _llamar(self, mensajes, al_decir_frase, con_herramientas=True):
         """Una llamada en streaming. Devuelve (texto, tool_calls)."""
         cuerpo = {"model": MODELO_LLM, "messages": mensajes, "stream": True, "think": False,
-                  "keep_alive": "30m", "options": {"num_ctx": herramientas.ctx_actual()}}
+                  "keep_alive": "15m", "options": {"num_ctx": herramientas.ctx_actual()}}
         if con_herramientas:
             cuerpo["tools"] = herramientas.esquemas()
         texto, buffer, llamadas = "", "", []
@@ -364,8 +364,9 @@ class Cerebro:
 
     # frases que indican que dice haber hecho algo en el PC
     _AFIRMA_ACCION = re.compile(
-        r"\b(he|ha sido|se ha|se han|queda|quedó|listo,?)\s+\w*\s*(abiert|cerrad|programad|cancelad|"
-        r"apagad|reiniciad|bloquead|silenciad|fijad|subid|bajad|guardad|olvidad|creado|ajustad|pausad)",
+        r"\b(he|ha sido|han sido|se ha|se han|queda|quedó|quedaron|listo,?)\s+\w*\s*(abiert|cerrad|programad|"
+        r"cancelad|apagad|reiniciad|bloquead|silenciad|fijad|subid|bajad|guardad|olvidad|cread|ajustad|pausad|"
+        r"añadid|agregad|incluid|escrit|actualizad|modificad|enviad|copiad|movid|borrad|eliminad|insertad|puest)",
         re.I)
 
     def responder(self, pregunta, al_decir_frase):
@@ -487,7 +488,7 @@ class Cerebro:
         try:
             r = requests.post(config.ollama("/api/chat"), json={
                 "model": MODELO_LLM, "stream": False, "think": False, "format": esquema,
-                "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": herramientas.ctx_actual()},
+                "keep_alive": "15m", "options": {"temperature": 0, "num_ctx": herramientas.ctx_actual()},
                 "messages": [{"role": "user", "content": prompt}]}, timeout=120)
             datos = json.loads(r.json()["message"]["content"]).get("datos", [])
             for d in datos[:5]:
@@ -510,7 +511,7 @@ class Cerebro:
                   f"Conversación nueva a integrar:\n{texto}\n\nResumen actualizado:")
         try:
             r = requests.post(config.ollama("/api/chat"), json={
-                "model": MODELO_LLM, "stream": False, "think": False, "keep_alive": "30m",
+                "model": MODELO_LLM, "stream": False, "think": False, "keep_alive": "15m",
                 "options": {"temperature": 0.2, "num_ctx": herramientas.ctx_actual()}, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
             nuevo = limpiar(r.json()["message"]["content"])
             if 20 < len(nuevo) < 2000:
@@ -521,7 +522,7 @@ class Cerebro:
 
     def precargar(self):
         try:
-            requests.post(config.ollama("/api/chat"), json={"model": MODELO_LLM, "messages": [], "keep_alive": "30m",
+            requests.post(config.ollama("/api/chat"), json={"model": MODELO_LLM, "messages": [], "keep_alive": "15m",
                                             "options": {"num_ctx": herramientas.ctx_actual()}}, timeout=120)
         except Exception as e:
             url = config.ollama("")
@@ -584,11 +585,17 @@ class Oido:
 
     _n = 0
 
+    _ultimo_nivel = -1.0
+
     def _nivel_ui(self, f):
+        """Nivel del micrófono para animar el reactor: ~3 veces por segundo y solo si cambió
+        (miles de mensajes por hora a la ventana gastan memoria en el motor de la interfaz)."""
         self._n += 1
-        if self._n % 2 == 0:       # ~6 veces por segundo
-            rms = float(np.sqrt(np.mean(f.astype(np.float32) ** 2)))
-            emitir("mic", nivel=round(min(1.0, rms / 3000), 3))
+        if self._n % 4 == 0:
+            nivel = round(min(1.0, float(np.sqrt(np.mean(f.astype(np.float32) ** 2))) / 3000), 2)
+            if abs(nivel - self._ultimo_nivel) >= 0.03:
+                self._ultimo_nivel = nivel
+                emitir("mic", nivel=nivel)
 
     def esperar_activacion(self, interrumpir=lambda: False):
         """

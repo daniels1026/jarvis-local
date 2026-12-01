@@ -23,6 +23,21 @@ if sys.stdout is None or not sys.stdout.isatty():
 if sys.stderr is None or not sys.stderr.isatty():
     sys.stderr = _LOG
 
+# --- diagnóstico de cierres inesperados ---
+import faulthandler
+import time
+from datetime import datetime
+
+faulthandler.enable(_LOG, all_threads=True)          # fallos nativos (CUDA, audio...) quedan en el log
+
+
+def _log_hilo(args):
+    print(f"\n[{datetime.now():%H:%M:%S}] ERROR en hilo {args.thread.name if args.thread else '?'}:", file=_LOG)
+    traceback.print_exception(args.exc_type, args.exc_value, args.exc_traceback, file=_LOG)
+
+
+threading.excepthook = _log_hilo
+
 import psutil
 import webview
 
@@ -175,10 +190,26 @@ class Api:
         self._enviar(ev)
 
     def _enviar(self, ev):
-        try:
-            self._ventana.evaluate_js(f"window.jarvisEvento && window.jarvisEvento({json.dumps(ev, ensure_ascii=False)})")
-        except Exception:
-            pass
+        """Pone el evento en una cola: un hilo aparte lo entrega a la ventana. Así, si la ventana se cuelga,
+        el núcleo de JARVIS no se queda bloqueado esperándola."""
+        if getattr(self, "_muerta", False):
+            return
+        if not hasattr(self, "_cola_ui"):
+            import queue
+            self._cola_ui = queue.Queue()
+            threading.Thread(target=self._entregar, daemon=True).start()
+        if self._cola_ui.qsize() > 300 and ev.get("tipo") in ("mic", "token", "habla"):
+            return                                    # ventana atrasada: descartar lo que es solo animación
+        self._cola_ui.put(ev)
+
+    def _entregar(self):
+        while True:
+            ev = self._cola_ui.get()
+            try:
+                self._ventana.evaluate_js(
+                    f"window.jarvisEvento && window.jarvisEvento({json.dumps(ev, ensure_ascii=False)})")
+            except Exception:
+                pass
 
 
 def arrancar_nucleo(api):
@@ -209,10 +240,74 @@ def main():
     vision.antes_de_captura = lambda: ventana.minimize()
     vision.despues_de_captura = lambda: ventana.restore()
 
+    # ¿la cerró el usuario (botón X) o se cayó sola?
+    estado = {"cerrada_por_usuario": False}
+
+    def al_cerrar():
+        estado["cerrada_por_usuario"] = True
+    ventana.events.closing += al_cerrar
+
+    def vigilar_ram():
+        """Anota en el log cuando la RAM del PC está casi llena (causa típica de cierres)."""
+        ultimo = 0
+        while True:
+            time.sleep(30)
+            m = psutil.virtual_memory()
+            if m.percent >= 92 and time.time() - ultimo > 300:
+                ultimo = time.time()
+                propia = psutil.Process().memory_info().rss / 2**30
+                print(f"\n[{datetime.now():%H:%M:%S}] [!] RAM del PC al {m.percent:.0f}% "
+                      f"({m.available / 2**30:.1f} GB libres; Jarvis usa {propia:.1f} GB)", file=_LOG)
+
+    def reabrir(motivo):
+        """Abre una instancia nueva de JARVIS y termina esta (máx. 3 veces seguidas)."""
+        reinicios = int(os.environ.get("JARVIS_REINICIOS", "0"))
+        m = psutil.virtual_memory()
+        print(f"\n[{datetime.now():%H:%M:%S}] [!] {motivo} (RAM del PC al {m.percent:.0f}%, "
+              f"{m.available / 2**30:.1f} GB libres). Reapertura {reinicios + 1}/3.", file=_LOG)
+        if reinicios < 3:
+            import subprocess
+            pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            subprocess.Popen([pyw if os.path.exists(pyw) else sys.executable, os.path.join(BASE, "interfaz.py")],
+                             cwd=BASE, env={**os.environ, "JARVIS_REINICIOS": str(reinicios + 1)})
+        os._exit(0)
+
+    def vigilar_ventana():
+        """Si el motor de la ventana (WebView2) se cae -típico con la RAM llena- la ventana queda negra:
+        se detecta porque deja de responder y se reabre JARVIS."""
+        time.sleep(45)                                   # dejar que arranque
+        fallas = 0
+        while True:
+            time.sleep(15)
+            res = {}
+
+            def probar():
+                try:
+                    res["v"] = ventana.evaluate_js("1+1")
+                except Exception as e:
+                    res["e"] = e
+            t = threading.Thread(target=probar, daemon=True)
+            t.start()
+            t.join(10)
+            fallas = 0 if res.get("v") == 2 else fallas + 1
+            if fallas >= 2:
+                api._muerta = True
+                reabrir("La ventana dejó de responder (se cayó su motor WebView2)")
+
     def al_iniciar():
         threading.Thread(target=arrancar_nucleo, args=(api,), daemon=True).start()
+        threading.Thread(target=vigilar_ram, daemon=True).start()
+        threading.Thread(target=vigilar_ventana, daemon=True).start()
 
+    print(f"\n[{datetime.now():%H:%M:%S}] Ventana abierta. RAM libre: "
+          f"{psutil.virtual_memory().available / 2**30:.1f} GB", file=_LOG)
     webview.start(al_iniciar, debug="--debug" in sys.argv)
+
+    # la ventana terminó: si no fue el usuario ni "adiós Jarvis", se cayó -> reabrir (máx. 3 veces seguidas)
+    if not estado["cerrada_por_usuario"] and api._nucleo.activo:
+        reabrir("La ventana se cerró sola")
+    else:
+        print(f"\n[{datetime.now():%H:%M:%S}] Ventana cerrada por el usuario.", file=_LOG)
     os._exit(0)
 
 
