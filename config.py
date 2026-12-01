@@ -38,6 +38,7 @@ POR_DEFECTO = {
 
     # oído
     "microfono": None,             # None = el predeterminado de Windows; o el número que muestra --mics
+    "microfono_activo": True,      # False = silenciado (botón "Micrófono" de la interfaz)
     "activacion": "ambos",         # "espanol" (di "Jarvis") | "hey_jarvis" | "ambos"
     "umbral_wake": 0.65,            # más alto = menos activaciones falsas con música o Discord
     "barge_in": True,

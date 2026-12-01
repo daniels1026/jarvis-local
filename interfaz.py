@@ -97,6 +97,14 @@ class Api:
             return [d["texto"] for d in self._nucleo.memoria.datos]
         return []
 
+    def microfono(self, activo):
+        """Silenciar / activar el micrófono (con el micrófono apagado solo escucha si se pulsa Hablar)."""
+        jarvis.Oido.activo = bool(activo)
+        config.guardar({"microfono_activo": bool(activo)})
+        if self._nucleo:
+            # despertar el bucle para que actualice el texto de estado
+            self._nucleo.entradas.put(("refrescar", None))
+
     def modo_escritura(self, activo):
         if self._nucleo:
             self._nucleo.modo_escritura(activo)

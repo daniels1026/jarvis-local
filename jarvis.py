@@ -609,6 +609,9 @@ class Oido:
             if interrumpir():
                 return False
             f = self._leer()
+            if not Oido.activo:                # micrófono silenciado desde la interfaz: no escucha nada
+                frase, silencio = [], 0.0
+                continue
             self._nivel_ui(f)
             if usar_oww and max(self.wake.predict(f).values()) >= UMBRAL_WAKE:
                 self.wake.reset()
@@ -649,6 +652,7 @@ class Oido:
         r"^\W*(bienvenid[oa]s?|gracias|m[uú]sica|aplausos|risas|silencio|uh+|mm+|ah+|eh+|oh+|hmm+)(\W+(uh+|mm+|ah+|eh+|oh+))*\W*$",
         re.I)
     eco = []        # [(hora, texto)] lo último que dijo JARVIS: si el micrófono lo "oye", es su propio eco
+    activo = bool(CFG.get("microfono_activo", True))   # False = silenciado desde la interfaz (solo escucha si pulsas Hablar)
 
     def _transcribir(self, audio_f32, beam):
         segs, _ = self.whisper.transcribe(audio_f32, language="es", beam_size=beam, vad_filter=True,
@@ -852,7 +856,8 @@ class Nucleo:
                 print(f"  [!] Sin micrófono: {e}")
                 emitir("sistema", texto=f"No pude abrir el micrófono ({e}). Puedes escribirme.")
         emitir("listo", memoria=len(self.memoria.datos), herramientas=len(herramientas.HERRAMIENTAS),
-               documentos=len(self.biblioteca.archivos), configurado=bool(CFG.get("configurado")))
+               documentos=len(self.biblioteca.archivos), configurado=bool(CFG.get("configurado")),
+               microfono=Oido.activo)
         self.voz.activa = self.voz.activa and bool(CFG.get("voz_activa", True))
 
         saludo = f"Todos los sistemas en línea, {self.nombre()}. Estoy a su disposición."
@@ -927,8 +932,9 @@ class Nucleo:
                     tipo, valor = self.entradas.get()
                     pregunta = valor if tipo == "texto" else None
                 else:
-                    self._estado("esperando", "Di \"Jarvis\"" if self.modo != "ui"
-                                 else "Di \"Jarvis\" o escríbeme")
+                    self._estado("esperando", "Micrófono silenciado: escríbeme o pulsa Hablar"
+                                 if not Oido.activo else ("Di \"Jarvis\"" if self.modo != "ui"
+                                                          else "Di \"Jarvis\" o escríbeme"))
                     print("\n[ Esperando 'Jarvis'... ]")
                     tipo, valor = "wake", None
                     r = self.oido.esperar_activacion(interrumpir=hay_entrada)
@@ -936,6 +942,8 @@ class Nucleo:
                         tipo, valor = self.entradas.get()
                     elif isinstance(r, str):          # "Jarvis, abre Spotify": la orden ya vino
                         tipo, valor = "voz", r
+                    if tipo == "refrescar":           # cambió el micrófono: solo actualizar el estado
+                        continue
                     if tipo == "texto":
                         pregunta = valor
                     elif tipo == "voz":
@@ -972,7 +980,7 @@ class Nucleo:
                         if pregunta:
                             print(f"Tú: {pregunta}")
                         continue
-                    if not por_voz or self.oido is None:
+                    if not por_voz or self.oido is None or not Oido.activo:
                         break
                     self._estado("escuchando", "¿Algo más? Te escucho...")
                     print("[ ¿Algo más? te escucho... ]")
