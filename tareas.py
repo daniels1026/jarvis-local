@@ -142,6 +142,10 @@ def _windows_borrar(ident):
 # =============================================================================
 # HERRAMIENTAS
 # =============================================================================
+_ES_ORDEN = re.compile(r"(?i)\s*(dime|di|lee|léeme|abre|cierra|respalda|haz|pon|activa|desactiva|busca|revisa|"
+                       r"consulta|cuéntame|resume|resúmeme|reproduce|muestra|apaga|enciende|modo)\b")
+
+
 @herramienta("Programa una tarea REPETITIVA que Jarvis hará solo: 'todos los días a las 7 dime el clima y la agenda', "
              "'cada viernes a las 6 pm respalda mi tesis en D:\\Respaldos', 'de lunes a viernes a las 8 activa modo "
              "estudio', 'cada 2 horas recuérdame tomar agua'. Para un recordatorio de UNA sola vez usa recordatorio.",
@@ -151,7 +155,8 @@ def _windows_borrar(ident):
                                 "'cada 2 horas'", True),
              hora=("string", "A qué hora, como lo dijo: 'a las 7', '6 de la tarde', '18:30' (vacío si es 'cada X horas')",
                    False),
-             solo_recordar=("boolean", "True si solo hay que decirle algo (ej: 'tomar agua'), sin ejecutar acciones", False),
+             solo_recordar=("boolean", "True SOLO si es un recordatorio para el usuario (ej: 'tomar agua', 'sacar la basura'). "
+                                      "False si Jarvis debe hacer algo (dime, lee, abre, respalda, pon...)", False),
              abrir_jarvis=("boolean", "True si el usuario pidió que Windows abra Jarvis a esa hora aunque esté cerrado",
                            False))
 def tarea_programar(que, repetir, hora="", solo_recordar=False, abrir_jarvis=False):
@@ -160,6 +165,8 @@ def tarea_programar(que, repetir, hora="", solo_recordar=False, abrir_jarvis=Fal
         return (f"No entendí cada cuánto: '{repetir}'. Pide algo como 'todos los días', 'cada viernes', "
                 "'de lunes a viernes' o 'cada 2 horas'.")
     que = que.strip().rstrip(".")
+    if solo_recordar and _ES_ORDEN.match(que):   # "dime el clima" es algo que Jarvis hace, no un recordatorio
+        solo_recordar = False
     primera = agenda.siguiente(r, datetime.now())
     resumen = f"{describir_repetir(r)}: {'recordarte ' if solo_recordar else ''}«{que}»"
     if not H._confirmar(f"¿Programo esta tarea?\n{resumen}\nPrimera vez: {agenda.describir(primera)}."
