@@ -85,6 +85,10 @@
   .img-chat { align-self: flex-start; margin: 0; max-width: 92%; animation: entra .25s ease-out; }
   .img-chat img { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; border: 1px solid var(--line-strong); cursor: zoom-in; background: #fff; }
   .img-chat figcaption { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .fuentes { display: block; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .fuentes a { color: var(--cyan); cursor: pointer; text-decoration: none; }
+  .fuentes a:hover { text-decoration: underline; }
+  .nota a.enlace { color: var(--cyan); cursor: pointer; text-decoration: underline; }
   .nota { align-self: center; font-size: 13px; color: var(--muted); text-align: center; padding: 2px 8px; }
   .nota.aviso { color: var(--amber); }
   @keyframes entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -499,7 +503,21 @@ function nota(texto, clase = "") {
   const d = document.createElement("div"); d.className = "nota " + clase; d.textContent = texto;
   chat.appendChild(d); alFinal();
 }
-const limpiarTexto = (t) => t.replace(/\.?\b\w+\s*\([^()]*\)/g, (m) => /^\.?(recordar|olvidar|abrir_|cerrar_|volumen|multimedia|buscar_|energia|recordatorio|ver_|calculadora|leer_|crear_|ejecutar_|consultar_|aprender_|listar_|info_sistema|analizar_)/.test(m) ? "" : m).replace(/<\/?tool_call>/g, "").trim();
+// fuentes de los documentos bajo la respuesta: clic = abrir el archivo
+let fuentesPendientes = [];
+function ponerFuentes(burbuja, fuentes) {
+  const d = document.createElement("div"); d.className = "fuentes";
+  d.appendChild(document.createTextNode("📎 Fuentes: "));
+  fuentes.slice(0, 6).forEach((f, i) => {
+    if (i) d.appendChild(document.createTextNode(" · "));
+    const a = document.createElement("a");
+    a.textContent = `[${i + 1}] ${f.cita}`; a.title = "Clic para abrir\n\n«" + (f.extracto || "") + "…»";
+    a.onclick = () => api() && api().abrir_ruta(f.ruta);
+    d.appendChild(a);
+  });
+  burbuja.appendChild(d);
+}
+const limpiarTexto =(t) => t.replace(/\.?\b\w+\s*\([^()]*\)/g, (m) => /^\.?(recordar|olvidar|abrir_|cerrar_|volumen|multimedia|buscar_|energia|recordatorio|ver_|calculadora|leer_|crear_|ejecutar_|consultar_|aprender_|listar_|info_sistema|analizar_)/.test(m) ? "" : m).replace(/<\/?tool_call>/g, "").trim();
 
 // =====================================================================
 //  EVENTOS DESDE PYTHON
@@ -529,9 +547,27 @@ window.jarvisEvento = function (ev) {
         else if (!burbujaActual.querySelector(".cuerpo").textContent.trim()) burbujaActual.remove();
         burbujaActual.classList.remove("vacio");
         // la burbuja va al final, después de las herramientas usadas
-        chat.appendChild(burbujaActual); alFinal();
+        chat.appendChild(burbujaActual);
+        if (fuentesPendientes.length && burbujaActual.isConnected) ponerFuentes(burbujaActual, fuentesPendientes);
+        alFinal();
         burbujaActual = null;
-      } break;
+      }
+      fuentesPendientes = []; break;
+    case "encargo": {
+      // encargo en segundo plano: al terminar, nota con el informe (clic = abrir)
+      if (ev.estado === "listo") {
+        const d = document.createElement("div"); d.className = "nota aviso";
+        d.appendChild(document.createTextNode("✅ Encargo listo: "));
+        const a = document.createElement("a"); a.className = "enlace"; a.textContent = ev.texto || "abrir informe";
+        a.title = ev.archivo; a.onclick = () => api() && api().abrir_ruta(ev.archivo);
+        d.appendChild(a); chat.appendChild(d); alFinal();
+      } else if (ev.estado === "cancelado") nota("⏹ Encargo cancelado: " + ev.texto, "aviso");
+      else if (ev.estado === "error") nota("⚠ El encargo falló: " + ev.texto, "aviso");
+      break;
+    }
+    case "fuentes":
+      for (const f of ev.fuentes || []) if (!fuentesPendientes.some((x) => x.cita === f.cita)) fuentesPendientes.push(f);
+      break;
     case "herramienta": {
       const d = document.createElement("div"); d.className = "herr";
       const res = (ev.resultado || "").split("\n")[0].slice(0, 140);

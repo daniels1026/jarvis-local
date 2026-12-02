@@ -54,7 +54,9 @@ POR_DEFECTO = {
     "atajo_dictado": "ctrl+alt+d",  # atajo para dictar donde esté el cursor
     "solo_mi_voz": False,          # True = ignora órdenes de otras voces (Ajustes > Que solo obedezca mi voz)
     "voz_huella": "",              # huella de voz del usuario (la crea el registro de voz)
-    "umbral_hablante": 0.55,       # similitud mínima con tu huella (se ajusta sola al registrarte)         # atajo global para hablarle desde cualquier programa o juego
+    "escucha_contexto": True,      # recordar unos minutos (solo en la RAM) lo que se habla cerca: "¿tú qué opinas?"
+    "contexto_minutos": 3,
+    "umbral_hablante": 0.55,      # similitud mínima con tu huella (se ajusta sola al registrarte)         # atajo global para hablarle desde cualquier programa o juego
 
     # modo juego: al abrir un juego libera la tarjeta de video y deja de escuchar
     "modo_juego": True,

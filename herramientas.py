@@ -730,12 +730,23 @@ def consultar_documentos(pregunta):
         return "La biblioteca de documentos no está disponible."
     if not _biblioteca.trozos:
         return "La biblioteca está vacía: no hay documentos guardados todavía."
+    from documentos import cita
     res = _biblioteca.buscar(pregunta, k=5)
-    partes = [f"[{t['archivo']}{', pág. ' + str(t['pagina']) if t['pagina'] else ''}] {t['texto']}"
-              for s, t in res if s > 0.25]
-    if not partes:
+    if not res:
         return "No encontré nada relacionado en los documentos."
-    return ("Fragmentos de los documentos (responde SOLO con base en ellos y di de qué archivo sale):\n\n"
+    fuentes = []                       # una entrada por archivo+página/sección, en orden de relevancia
+    for _, t in res:
+        c = cita(t)
+        if c not in [f["cita"] for f in fuentes]:
+            fuentes.append({"cita": c, "ruta": _biblioteca.ruta_absoluta(t["archivo"]),
+                            "extracto": t["texto"][:240]})
+    # la interfaz muestra las fuentes bajo la respuesta (aunque el modelo olvide citarlas)
+    _emitir("fuentes", fuentes=fuentes)
+    partes = [f"[{fuentes.index(next(f for f in fuentes if f['cita'] == cita(t))) + 1}] ({cita(t)})\n{t['texto']}"
+              for _, t in res]
+    return ("Fragmentos de los documentos del usuario. Responde SOLO con base en ellos y cita al final de cada "
+            "dato de dónde sale, así: (capitulo2.docx, pág. 14) o (tesis.docx, sección «Marco teórico»). "
+            "Si la respuesta no está en los fragmentos, dilo; no inventes.\n\n"
             + "\n\n---\n\n".join(partes))
 
 

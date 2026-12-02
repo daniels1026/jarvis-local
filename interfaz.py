@@ -98,10 +98,14 @@ class Api:
                 "agenda": len(__import__("agenda").pendientes())}
 
     def abrir_ruta(self, ruta):
-        """Abre una imagen o gráfico mostrado en el chat (solo de las carpetas de Jarvis)."""
+        """Abre una imagen, gráfico, documento citado o informe mostrado en el chat (solo de las carpetas
+        de Jarvis, y nunca algo que se ejecute)."""
         r = os.path.abspath(str(ruta))
-        permitidas = [os.path.join(BASE, d) for d in ("trabajo", "imagenes")]
-        if any(r.lower().startswith(p.lower()) for p in permitidas) and os.path.exists(r):
+        permitidas = [os.path.join(BASE, d) for d in ("trabajo", "imagenes", "documentos")] + \
+                     [os.path.join(os.path.expanduser("~"), "Documents", "Jarvis")]
+        ejecutable = os.path.splitext(r)[1].lower() in (".py", ".pyw", ".bat", ".cmd", ".ps1", ".exe", ".vbs",
+                                                       ".js", ".jse", ".wsf", ".msi", ".lnk", ".scr", ".hta")
+        if not ejecutable and any(r.lower().startswith(p.lower() + os.sep) for p in permitidas) and os.path.exists(r):
             os.startfile(r)
 
     def abrir_carpeta(self, cual):

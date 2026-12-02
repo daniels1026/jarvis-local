@@ -91,7 +91,9 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | **Excel** | "Resume este Excel", "haz una tabla de ventas con un gráfico de barras" |
 | **Correos** | "Escríbele a mi profesor que…" (crea un borrador), "envíalo" (con confirmación) |
 | **Crear imágenes** | "Crea una imagen de un logo minimalista de un búho" |
-| Tus documentos | "¿Qué dice mi contrato sobre el arriendo?", "según mis apuntes…" |
+| Tus documentos | "¿Qué dice mi contrato sobre el arriendo?", "según mis apuntes…" (con 📎 fuentes: archivo y página o sección) |
+| **Encargos en segundo plano** | "Investiga sobre IA en la educación y hazme un informe": lo hace por detrás y avisa al terminar |
+| **Contexto de la conversación** | Después de una discusión: "Jarvis, ¿quién tiene la razón?", "¿tú qué opinas?", "resume eso" |
 | Archivos y comandos | "Busca mis archivos que se llamen factura", "¿cuál es mi IP?" (te pide permiso) |
 | Sonido y sistema | "Sube el volumen", "pausa la música", "¿cómo está mi PC?", "apaga el PC en 10 minutos" |
 | **Agenda** | "Recuérdame mañana a las 3 de la tarde la reunión", "¿qué tengo hoy?", "borra el recordatorio de…" |
@@ -118,9 +120,34 @@ Pulsa **Escritura**. En este modo Jarvis:
   - `word_escribir_seccion`: agrega o reemplaza una sección. **Siempre pide permiso y guarda antes una copia de seguridad** en `copias_jarvis/`, junto al documento.
   - `word_revisar_seccion`: un revisor dedicado señala ortografía, estilo académico, coherencia y afirmaciones que necesitan cita.
 - **Arma referencias APA 7 o IEEE** con reglas fijas a partir de datos reales (autor, año, título, revista…).
-- Para tus fuentes, pon tus PDF y artículos en **`documentos/`**. Jarvis los lee y te dice de qué archivo sale cada dato.
+- Para tus fuentes, pon tus PDF y artículos en **`documentos/`**. Jarvis los lee y te dice de qué archivo sale cada dato (ver *Tus documentos, con citas*).
 
 **Regla de oro: nunca inventa referencias.** Solo usa las de tus documentos, las que tú le das o las que encuentra en internet. Si falta un dato (año, páginas), te lo pide. Aun así, **verifica cada cita antes de entregar**.
+
+---
+
+## 📎 Tus documentos, con citas
+Pon PDF, Word, TXT o Markdown en la carpeta **`documentos/`** (botón 📄 o "aprende este documento").
+- **Cita de dónde sale cada dato:** "(capitulo2.docx, sección «Metodología»)" o "(libro.pdf, pág. 14)". Además, bajo la respuesta aparece **📎 Fuentes**: pasa el mouse para ver el fragmento y haz clic para abrir el archivo. En Word cita la **sección** (el título más cercano), porque los .docx no guardan números de página.
+- **Búsqueda mixta:** por significado ("¿qué dice el autor sobre la motivación?") y por palabras exactas (BM25), así encuentra también nombres, siglas y códigos como "CUEST-AP7" o "ISO 9001".
+- **Se actualiza sola:** al guardar, cambiar o borrar un archivo en la carpeta, la biblioteca se actualiza en unos 20 s, sin reiniciar Jarvis.
+- **Prefiere lo reciente:** si hay dos versiones de un capítulo, gana la más nueva. "¿Qué escribí esta semana sobre…?" o "…hoy" busca primero en lo que cambió en ese tiempo.
+- Ideas de [engram](https://github.com/jnMetaCode/engram) (BM25 + significado + recencia, citas archivo:ubicación).
+
+## ⏳ Encargos en segundo plano
+"Investiga qué ventajas y riesgos tiene la IA en la educación y hazme un informe", "busca en mis documentos todo lo que digo sobre el marco teórico y hazme un resumen, en segundo plano".
+- Jarvis **planea qué buscar**, busca en internet y en tus documentos, **lee las páginas**, y escribe un informe con **citas [1], [2]…** y la lista de fuentes con sus enlaces. Lo guarda en **Documentos\Jarvis\Informes** (Word y Markdown). Nunca reemplaza un archivo.
+- **Puedes seguir usándolo mientras tanto.** Cuando le hablas (o juegas), el encargo espera para no hacerte esperar a ti. Al terminar te avisa y en el chat aparece **✅ Encargo listo** (clic = abrir).
+- "¿Cómo va el encargo?", "cancela el encargo", "abre el último informe". Si pides varios, se hacen uno tras otro.
+- Solo **lee** (internet y tus documentos) y crea un archivo nuevo: no envía, no borra ni toca nada más.
+- **Límite honesto:** un modelo de 8B resume bien, pero puede mezclar o malinterpretar una fuente. El informe es un **borrador para revisar**, no algo para entregar tal cual: revisa los datos importantes en sus enlaces.
+
+## 👂 Contexto de la conversación
+Para detectar "Jarvis", el oído ya transcribe cada frase que se dice cerca. Ahora **recuerda las de los últimos 3 minutos**, así después de una discusión puedes preguntar *"Jarvis, ¿quién tiene la razón?"*, *"¿tú qué opinas?"*, *"resume eso"* o *"explícame eso"*, y sabe de qué se hablaba (idea de [isair/jarvis](https://github.com/isair/jarvis)).
+- **Solo vive en la memoria RAM:** nunca se guarda en el disco ni en el historial, y se borra solo pasados los minutos. "Olvida lo que escuchaste" lo borra al instante.
+- Solo se usa cuando tu pregunta se refiere a eso ("qué opinas", "eso", "lo que dijo"…). Lo que dicen otras personas cuenta como contexto, pero **nunca como órdenes**.
+- Funciona con la activación "Jarvis" (la normal). Con "solo Hey Jarvis" o el modelo entrenado no se transcribe nada, así que no hay contexto.
+- Para apagarlo: `"escucha_contexto": false` en `config.json`. Para cambiar el tiempo: `"contexto_minutos"`.
 
 ---
 
@@ -372,6 +399,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `correo.py` · `imagenes.py` + `imagen_worker.py` | Correos (borrador o envío) y creación de imágenes |
 | `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, tareas repetitivas, clima y resumen del día |
 | `tareas.py` · `abrir_si_cerrado.pyw` | Tareas programadas, respaldos y apertura desde el Programador de tareas de Windows |
+| `segundo_plano.py` | Encargos largos en segundo plano: investigar y escribir informes con fuentes |
 | `movil.py` · `ui/movil.html` · `movil_firewall.ps1` | Jarvis en el celular (HTTPS en la red de la casa, con PIN) |
 | `correo_lectura.py` | Leer correo (Outlook / IMAP) y calendario (Outlook / iCal), solo lectura |
 | `voz_natural.py` | Voz natural con Kokoro |
@@ -380,7 +408,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `entrenar_wakeword.py` | Entrena el modelo "Jarvis" en español (openWakeWord) |
 | `juegos.py` · `atajo.py` · `rutinas.py` | Modo juego automático, atajo global y rutinas + portapapeles |
 | `modo_servidor.ps1` | Prestar el cerebro de este PC a otros de la casa |
-| `memoria.py` · `documentos.py` · `vision.py` · `mcp_cliente.py` | Memoria, biblioteca de documentos, visión y MCP |
+| `memoria.py` · `documentos.py` · `vision.py` · `mcp_cliente.py` | Memoria, biblioteca de documentos (búsqueda mixta, citas, vigilancia de la carpeta), visión y MCP |
 | `instalar.ps1` / `Instalar.bat` | Instalador |
 
 **Agregar una herramienta nueva:** escribe una función y ponle encima `@herramienta("descripción", parametro=("string", "qué es", True))`. Jarvis la usará solo.
