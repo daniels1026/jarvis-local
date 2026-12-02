@@ -40,6 +40,8 @@ POR_DEFECTO = {
     "voz_piper": "es_MX-claude-high",
     "velocidad_voz": 0.95,
     "voz_activa": True,
+    "motor_voz": "piper",          # "piper" (rápida, la de siempre) | "kokoro" (más natural, en la CPU)
+    "voz_kokoro": "em_alex",       # em_alex | ef_dora | em_santa
 
     # oído
     "microfono": None,             # None = el predeterminado de Windows; o el número que muestra --mics

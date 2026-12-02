@@ -222,7 +222,40 @@ class Voz:
             self.voz = PiperVoice.load(VOZ_PIPER)
             self.cfg = SynthesisConfig(length_scale=VELOCIDAD_VOZ)
             self.cargada = True
+            self.kokoro, self._kokoro_fallo = None, False
+            if CFG.get("motor_voz") == "kokoro":
+                self._motor()                        # cargarlo ya: la primera frase no espera
             threading.Thread(target=self._bucle, daemon=True).start()
+
+    def _motor(self):
+        """'kokoro' (voz más natural) si está elegido en Ajustes y disponible; si no, 'piper'."""
+        if CFG.get("motor_voz") != "kokoro" or self._kokoro_fallo:
+            return "piper"
+        if self.kokoro is None:
+            try:
+                import voz_natural
+                self.kokoro = voz_natural.cargar()
+                print("  Voz: Kokoro (natural)")
+            except Exception as e:
+                self._kokoro_fallo = True
+                print(f"  [voz] Kokoro no disponible ({e}); sigo con Piper")
+                emitir("sistema", texto=f"La voz natural (Kokoro) no está disponible: {str(e)[:120]}. Uso la voz normal.")
+                return "piper"
+        return "kokoro"
+
+    def sintetizar(self, texto):
+        """Texto -> (audio int16, frecuencia) con el motor de voz elegido."""
+        if self._motor() == "kokoro":
+            try:
+                import voz_natural
+                return voz_natural.sintetizar(self.kokoro, texto)
+            except Exception as e:
+                print(f"  [voz] Kokoro falló en «{texto[:40]}»: {e}")
+        audio, sr = [], 22050
+        for c in self.voz.synthesize(texto, syn_config=self.cfg):
+            audio.append(c.audio_int16_array)
+            sr = c.sample_rate
+        return (np.concatenate(audio) if audio else np.zeros(0, np.int16)), sr
 
     def _bucle(self):
         while True:
@@ -230,12 +263,8 @@ class Voz:
             try:
                 if gen != self.generacion:
                     continue
-                audio, sr = [], 22050
-                for c in self.voz.synthesize(texto, syn_config=self.cfg):
-                    audio.append(c.audio_int16_array)
-                    sr = c.sample_rate
-                if audio and gen == self.generacion:
-                    a = np.concatenate(audio)
+                a, sr = self.sintetizar(texto)
+                if a.size and gen == self.generacion:
                     paso = int(sr * 0.05)            # envolvente cada 50 ms para animar la interfaz
                     env = [float(np.sqrt(np.mean(a[i:i + paso].astype(np.float32) ** 2))) / 6000
                            for i in range(0, len(a), paso)]

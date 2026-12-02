@@ -139,6 +139,37 @@ class Api:
         import movil
         return movil.desvincular_todos()
 
+    # ---- voz natural (Kokoro) ----
+    def voces_info(self):
+        import voz_natural
+        return {"kokoro": voz_natural.disponible(), "voces": voz_natural.VOCES,
+                "tamano_mb": sum(voz_natural.ARCHIVOS.values()) >> 20}
+
+    def voz_probar(self, motor, voz):
+        """Dice una frase de prueba con la voz elegida (sin guardar nada)."""
+        if not (self._nucleo and hasattr(self._nucleo, "voz")):
+            return False
+        antes = (config.CFG.get("motor_voz"), config.CFG.get("voz_kokoro"))
+        config.CFG["motor_voz"], config.CFG["voz_kokoro"] = motor, voz
+        try:
+            v = self._nucleo.voz
+            v._kokoro_fallo = False
+            a, sr = v.sintetizar(f"Hola, {self._nucleo.nombre()}. Así sonaría mi voz.")
+            import sounddevice as sd
+            sd.play(a, sr)
+            return True
+        finally:
+            config.CFG["motor_voz"], config.CFG["voz_kokoro"] = antes
+
+    def voz_descargar_kokoro(self):
+        """Descarga Kokoro (~340 MB) a modelos/kokoro. Lo pide el usuario con el botón de Ajustes."""
+        import voz_natural
+        try:
+            ok = voz_natural.descargar(lambda t: self.evento("sistema", {"texto": t}))
+            return {"ok": ok, "mensaje": "Voz natural descargada." if ok else "No se pudo descargar."}
+        except Exception as e:
+            return {"ok": False, "mensaje": f"No se pudo descargar: {e}"}
+
     # ---- "que solo obedezca mi voz" ----
     def voz_estado(self):
         import voz_propia

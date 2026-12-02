@@ -260,6 +260,13 @@
         </label>
         <p class="nota-cfg" id="estadoServidor" style="color: var(--muted)"></p>
       </div>
+      <label>Voz de Jarvis
+        <span style="display:flex; gap:8px; margin-top:5px">
+          <select id="cfMotorVoz" style="margin-top:0"><option value="piper">Normal (Piper, la más rápida)</option></select>
+          <button class="btn" id="btnProbarVoz" type="button" style="height:40px">Probar</button>
+        </span>
+      </label>
+      <button class="btn" id="btnDescargarKokoro" type="button" style="display:none; width:100%; margin-bottom:6px"></button>
       <label class="fila"><input id="cfVoz" type="checkbox"> Responder también con voz</label>
       <label class="fila"><input id="cfControl" type="checkbox"> Permitir que controle el mouse y el teclado (siempre pide permiso antes)</label>
       <button class="btn" id="btnMiVoz" type="button" style="width:100%; margin: 4px 0 6px">🎙 Que solo obedezca mi voz</button>
@@ -642,6 +649,7 @@ async function abrirAjustes(primeraVez) {
   $("cfVoz").checked = c.voz_activa !== false;
   $("cfControl").checked = c.control_pc !== false;
   $("cfCiudad").value = c.ciudad || "";
+  await pintarVoces(c);
   $("notaReinicio").textContent = "";
   const sel = $("cfMicrofono"); sel.innerHTML = "";
   for (const m of await api().microfonos()) {
@@ -657,6 +665,25 @@ async function abrirAjustes(primeraVez) {
   setTimeout(() => $("cfNombre").focus(), 50);
 }
 $("chipAjustes").onclick = () => abrirAjustes(false);
+// ---------- voz natural (Kokoro) ----------
+async function pintarVoces(c) {
+  const info = await api().voces_info(), sel = $("cfMotorVoz");
+  sel.innerHTML = '<option value="piper">Normal (Piper, la más rápida)</option>';
+  for (const [id, nombre] of Object.entries(info.voces)) {
+    const o = document.createElement("option"); o.value = "kokoro:" + id;
+    o.textContent = "Natural: " + nombre + (info.kokoro ? "" : " — falta descargar"); o.disabled = !info.kokoro; sel.appendChild(o);
+  }
+  sel.value = c && c.motor_voz === "kokoro" && info.kokoro ? "kokoro:" + (c.voz_kokoro || "em_alex") : "piper";
+  $("btnDescargarKokoro").style.display = info.kokoro ? "none" : "";
+  $("btnDescargarKokoro").textContent = `Descargar la voz natural (Kokoro, ${info.tamano_mb} MB, va a modelos/)`;
+}
+function vozElegida() { const v = $("cfMotorVoz").value; return v === "piper" ? ["piper", "em_alex"] : ["kokoro", v.split(":")[1]]; }
+$("btnProbarVoz").onclick = () => api() && api().voz_probar(...vozElegida());
+$("btnDescargarKokoro").onclick = async () => {
+  $("btnDescargarKokoro").disabled = true; $("btnDescargarKokoro").textContent = "Descargando… (puede tardar unos minutos)";
+  const r = await api().voz_descargar_kokoro(); $("btnDescargarKokoro").disabled = false;
+  $("notaReinicio").textContent = r.mensaje; await pintarVoces(await api().obtener_config());
+};
 // ---------- Jarvis en el celular ----------
 function pintarMovil(e) {
   $("movilApagado").style.display = e.activo ? "none" : "";
@@ -734,6 +761,8 @@ $("btnGuardarAjustes").onclick = async () => {
     activacion: $("cfActivacion").value,
     microfono: mic === "" ? null : parseInt(mic, 10),
     voz_activa: $("cfVoz").checked,
+    motor_voz: vozElegida()[0],
+    voz_kokoro: vozElegida()[1],
     control_pc: $("cfControl").checked,
     ciudad: $("cfCiudad").value.trim(),
   };

@@ -37,3 +37,4 @@ sherpa-onnx==1.10.46
 segno==1.6.6
 icalendar==7.3.2
 recurring-ical-events==3.8.2
+kokoro-onnx==0.6.1
