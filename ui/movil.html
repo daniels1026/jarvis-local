@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#03070c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root { --cyan: #33d6ff; --fondo: #03070c; --panel: rgba(10, 24, 36, .85); --texto: #d8f6ff; --tenue: #7fa7b6;
+          --naranja: #ffaa33; --verde: #3dff9a; --rojo: #ff5566; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--texto);
+               font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid rgba(51,214,255,.18); }
+  header h1 { font-size: 15px; letter-spacing: .25em; margin: 0; color: var(--cyan); font-weight: 600; }
+  #estadoTxt { font-size: 13px; color: var(--tenue); margin-left: auto; text-align: right; max-width: 55%;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #reactor { width: 44px; height: 44px; flex: none; }
+  #chat { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 86%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .tu { align-self: flex-end; background: rgba(51,214,255,.16); border: 1px solid rgba(51,214,255,.35); }
+  .jarvis { align-self: flex-start; background: var(--panel); border: 1px solid rgba(51,214,255,.15); }
+  .nota { align-self: center; font-size: 13px; color: var(--tenue); text-align: center; max-width: 92%; }
+  .herr { align-self: flex-start; font-size: 12px; color: var(--verde); opacity: .8; }
+  footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid rgba(51,214,255,.18); align-items: center; }
+  #entrada { flex: 1; min-width: 0; background: #071520; color: var(--texto); border: 1px solid rgba(51,214,255,.3);
+             border-radius: 22px; padding: 11px 16px; font-size: 16px; outline: none; }
+  button { font: inherit; color: var(--texto); background: #0b2333; border: 1px solid rgba(51,214,255,.4);
+           border-radius: 22px; padding: 10px 14px; min-height: 44px; min-width: 44px; cursor: pointer; }
+  button:active { transform: scale(.96); }
+  #btnHablar { width: 64px; height: 64px; border-radius: 50%; font-size: 26px; background: #0b2a3d; flex: none;
+               border: 2px solid var(--cyan); box-shadow: 0 0 18px rgba(51,214,255,.35); }
+  #btnHablar.grabando { background: #3a0f18; border-color: var(--rojo); box-shadow: 0 0 22px rgba(255,85,102,.6); }
+  #btnParar { font-size: 18px; }
+  .velo { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 9; }
+  .velo.visible { display: flex; }
+  .modal { background: #061420; border: 1px solid var(--cyan); border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; }
+  .modal h2 { margin: 0 0 10px; font-size: 18px; color: var(--cyan); }
+  .modal p { white-space: pre-wrap; margin: 0 0 14px; }
+  .fila { display: flex; gap: 10px; justify-content: flex-end; }
+  #pin { width: 100%; font-size: 30px; letter-spacing: .4em; text-align: center; padding: 12px; margin: 6px 0 14px;
+         background: #071520; color: var(--texto); border: 1px solid rgba(51,214,255,.4); border-radius: 12px; }
+  #errorPin { color: var(--rojo); min-height: 1.4em; font-size: 14px; }
+  .si { border-color: var(--verde); } .no { border-color: var(--rojo); }
+  #archivoAudio { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <canvas id="reactor" width="88" height="88" aria-hidden="true"></canvas>
+  <h1>J.A.R.V.I.S.</h1>
+  <div id="estadoTxt">Conectando…</div>
+</header>
+<main id="chat" aria-live="polite"></main>
+<footer>
+  <button id="btnParar" title="Callar" aria-label="Callar">■</button>
+  <input id="entrada" placeholder="Escríbele a Jarvis…" autocomplete="off" enterkeyhint="send">
+  <button id="btnHablar" title="Hablar" aria-label="Hablar">🎙</button>
+  <input type="file" id="archivoAudio" accept="audio/*" capture>
+</footer>
+
+<div class="velo" id="veloPin"><div class="modal">
+  <h2>Emparejar este celular</h2>
+  <p>Escribe el código de 6 dígitos que aparece en Jarvis, en el PC (botón 📱).</p>
+  <input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="Código">
+  <div id="errorPin"></div>
+  <div class="fila"><button id="btnPin" class="si">Emparejar</button></div>
+</div></div>
+
+<div class="velo" id="veloConfirmar"><div class="modal">
+  <h2>Jarvis pide permiso</h2>
+  <p id="textoConfirmar"></p>
+  <div class="fila"><button id="btnNo" class="no">No</button><button id="btnSi" class="si">Sí, hazlo</button></div>
+</div></div>
+
+<audio id="reproductor" preload="none"></audio>
+<script>
+const $ = (id) => document.getElementById(id);
+const chat = $("chat");
+let token = "";
+try { token = localStorage.getItem("jarvis_token") || ""; } catch (e) {}
+let estado = "cargando", burbuja = null, fuente = null, confirmId = null;
+
+// ------------------------------------------------------------- reactor
+const COLORES = { esperando: [51,214,255], hablando: [51,214,255], escuchando: [110,240,255],
+                  pensando: [255,170,51], accion: [61,255,154], cargando: [90,120,140], error: [255,85,102] };
+const ctx = $("reactor").getContext("2d");
+let nivel = 0;
+function dibujar(t) {
+  const c = COLORES[estado] || COLORES.esperando, w = 88, r0 = 22;
+  const pulso = estado === "pensando" ? (Math.sin(t / 180) + 1) / 2 : estado === "hablando" ? nivel : estado === "escuchando" ? .6 : .15;
+  ctx.clearRect(0, 0, w, w);
+  const g = ctx.createRadialGradient(44, 44, 2, 44, 44, 42);
+  g.addColorStop(0, `rgba(${c},${.9})`); g.addColorStop(.4 + pulso * .2, `rgba(${c},${.25 + pulso * .3})`); g.addColorStop(1, `rgba(${c},0)`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(44, 44, 42, 0, 7); ctx.fill();
+  ctx.strokeStyle = `rgb(${c})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(44, 44, r0 + pulso * 8, 0, 7); ctx.stroke();
+  ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.lineDashOffset = -t / 40; ctx.beginPath(); ctx.arc(44, 44, 36, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  nivel *= .94;
+  requestAnimationFrame(dibujar);
+}
+requestAnimationFrame(dibujar);
+function ponerEstado(e, texto) { estado = e || "esperando"; $("estadoTxt").textContent = texto || ""; }
+
+// ------------------------------------------------------------- chat
+function agregar(clase, texto) {
+  const d = document.createElement("div"); d.className = "msg " + clase; d.textContent = texto;
+  chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d;
+}
+function nota(t) { const d = document.createElement("div"); d.className = "nota"; d.textContent = t; chat.appendChild(d); chat.scrollTop = chat.scrollHeight; }
+
+async function api(ruta, cuerpo, crudo) {
+  const op = { method: cuerpo === undefined ? "GET" : "POST", headers: { "X-Token": token } };
+  if (cuerpo !== undefined) {
+    if (crudo) { op.body = cuerpo; } else { op.body = JSON.stringify(cuerpo); op.headers["Content-Type"] = "application/json"; }
+  }
+  const r = await fetch(ruta, op);
+  if (r.status === 401) { pedirPin(); throw new Error("no autorizado"); }
+  return r.json();
+}
+
+// ------------------------------------------------------------- emparejar
+function pedirPin() { if (fuente) { fuente.close(); fuente = null; } $("veloPin").classList.add("visible"); setTimeout(() => $("pin").focus(), 100); }
+$("btnPin").onclick = async () => {
+  $("errorPin").textContent = "";
+  try {
+    const r = await fetch("/api/emparejar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: $("pin").value, nombre: navigator.userAgent.slice(0, 60) }) });
+    const d = await r.json();
+    if (!d.token) { $("errorPin").textContent = d.error || "No se pudo."; return; }
+    token = d.token; try { localStorage.setItem("jarvis_token", token); } catch (e) {}
+    $("veloPin").classList.remove("visible"); $("pin").value = ""; conectar();
+  } catch (e) { $("errorPin").textContent = "Sin conexión con el PC."; }
+};
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnPin").click(); });
+
+// ------------------------------------------------------------- eventos del PC
+function conectar() {
+  if (!token) { pedirPin(); return; }
+  if (fuente) fuente.close();
+  fuente = new EventSource("/api/eventos?token=" + encodeURIComponent(token));
+  fuente.onopen = () => { if (estado === "cargando" || estado === "error") ponerEstado("esperando", "Conectado"); };
+  fuente.onerror = async () => {
+    ponerEstado("error", "Sin conexión… reintentando");
+    try { await api("/api/estado"); } catch (e) {}
+  };
+  fuente.onmessage = (m) => { try { evento(JSON.parse(m.data)); } catch (e) {} };
+}
+function evento(ev) {
+  switch (ev.tipo) {
+    case "estado": ponerEstado(ev.estado, ev.texto); break;
+    case "usuario": agregar("tu", ev.texto); break;
+    case "jarvis": agregar("jarvis", ev.texto); break;
+    case "jarvis_inicio": burbuja = null; break;
+    case "token":
+      if (!burbuja) { burbuja = agregar("jarvis", ""); burbuja._t = ""; }
+      burbuja._t += ev.t; burbuja.textContent = burbuja._t.replace(/<\/?tool_call>/g, ""); chat.scrollTop = chat.scrollHeight; break;
+    case "jarvis_fin":
+      if (ev.texto) { if (!burbuja) burbuja = agregar("jarvis", ""); burbuja.textContent = ev.texto; chat.appendChild(burbuja); }
+      else if (burbuja && !burbuja.textContent.trim()) burbuja.remove();
+      burbuja = null; chat.scrollTop = chat.scrollHeight; break;
+    case "herramienta": { const d = document.createElement("div"); d.className = "herr"; d.textContent = "⚙ " + ev.nombre; chat.appendChild(d); break; }
+    case "habla": nivel = 1; if (estado !== "pensando") ponerEstado("hablando", "Hablando…"); break;
+    case "aviso": case "sistema": nota(ev.texto); break;
+    case "confirmar": confirmId = ev.id; $("textoConfirmar").textContent = ev.texto; $("veloConfirmar").classList.add("visible"); break;
+    case "audio": reproducir(ev.id); break;
+    case "camara": nota(ev.activa ? "📷 La cámara del PC está activa" : "📷 Cámara del PC apagada"); break;
+  }
+}
+function responder(ok) { $("veloConfirmar").classList.remove("visible"); api("/api/confirmar", { id: confirmId, ok }).catch(() => {}); }
+$("btnSi").onclick = () => responder(true);
+$("btnNo").onclick = () => responder(false);
+
+// ------------------------------------------------------------- voz en el celular
+const rep = $("reproductor");
+let audioDesbloqueado = false;
+function desbloquearAudio() {   // iOS/Android solo reproducen audio después de un toque del usuario
+  if (audioDesbloqueado) return; audioDesbloqueado = true;
+  rep.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; rep.play().catch(() => {});
+}
+async function reproducir(id) {
+  try {
+    const r = await fetch("/api/voz/" + id, { headers: { "X-Token": token } });
+    if (!r.ok) return;
+    rep.src = URL.createObjectURL(await r.blob());
+    ponerEstado("hablando", "Hablando…");
+    const anim = setInterval(() => { nivel = Math.max(nivel, .4 + Math.random() * .6); }, 120);
+    rep.onended = rep.onpause = () => { clearInterval(anim); if (estado === "hablando") ponerEstado("esperando", "En espera"); };
+    await rep.play();
+  } catch (e) {}
+}
+$("btnParar").onclick = () => { rep.pause(); api("/api/detener", {}).catch(() => {}); };
+
+// ------------------------------------------------------------- texto
+function enviar() {
+  const t = $("entrada").value.trim(); if (!t) return;
+  desbloquearAudio(); $("entrada").value = ""; api("/api/texto", { texto: t }).catch(() => nota("No se pudo enviar."));
+}
+$("entrada").addEventListener("keydown", (e) => { if (e.key === "Enter") enviar(); });
+
+// ------------------------------------------------------------- micrófono del celular
+let grabador = null, trozos = [];
+const puedeGrabar = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+async function enviarAudio(blob) {
+  ponerEstado("pensando", "Transcribiendo…");
+  try {
+    const d = await api("/api/audio", blob, true);
+    if (d.error) nota(d.error); else if (!d.texto) { nota("No te escuché bien. Intenta otra vez."); ponerEstado("esperando", "En espera"); }
+  } catch (e) { nota("No se pudo enviar el audio."); }
+}
+$("btnHablar").onclick = async () => {
+  desbloquearAudio(); rep.pause();
+  if (!puedeGrabar) { $("archivoAudio").click(); return; }      // página sin HTTPS: usa la grabadora del teléfono
+  if (grabador && grabador.state === "recording") { grabador.stop(); return; }
+  try {
+    const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+    grabador = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined); trozos = [];
+    grabador.ondataavailable = (e) => e.data.size && trozos.push(e.data);
+    grabador.onstop = () => {
+      flujo.getTracks().forEach((t) => t.stop()); $("btnHablar").classList.remove("grabando"); clearTimeout(grabador._limite);
+      enviarAudio(new Blob(trozos, { type: grabador.mimeType || "audio/webm" }));
+    };
+    grabador.start(); $("btnHablar").classList.add("grabando"); ponerEstado("escuchando", "Te escucho… toca otra vez para enviar");
+    grabador._limite = setTimeout(() => grabador.state === "recording" && grabador.stop(), 30000);
+  } catch (e) { nota("No pude usar el micrófono del celular: " + e.message); }
+};
+$("archivoAudio").onchange = (e) => { const f = e.target.files[0]; if (f) enviarAudio(f); e.target.value = ""; };
+
+conectar();
+</script>
+</body>
+</html>

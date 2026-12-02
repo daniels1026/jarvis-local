@@ -173,6 +173,7 @@
       <div class="chip boton" id="chipAgenda" title="Ver tus recordatorios y eventos">📅 Agenda <b id="agn">0</b></div>
       <div class="chip" id="chipJuego" style="display:none; border-color: var(--green); color: var(--green)">🎮 Modo juego</div>
       <div class="chip boton" id="chipDocs" title="Abrir la carpeta donde pones tus PDF y documentos para que Jarvis los lea">📁 Mis documentos <b id="docs">0</b></div>
+      <div class="chip boton" id="chipMovil" title="Usar Jarvis desde el navegador del celular (red de la casa)">📱 Celular</div>
       <div class="chip boton" id="chipAjustes" title="Tu nombre, micrófono, cómo llamarlo, cerebro…">⚙ Ajustes</div>
       <div class="chip"><b id="reloj">--:--</b></div>
     </div>
@@ -283,6 +284,36 @@
         <button class="btn" id="btnVozCerrar">Cancelar</button>
         <button class="btn" id="btnVozGrabar">● Grabar</button>
         <button class="btn primario" id="btnVozGuardar" disabled>Guardar mi voz</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="velo" id="veloMovil">
+    <div class="modal" style="border-color: var(--cyan); box-shadow: 0 0 40px rgba(51,214,255,.15)">
+      <h2 style="color: var(--cyan)">📱 Jarvis en el celular</h2>
+      <p class="intro">Úsalo desde el navegador del celular, conectado al <b>mismo Wi-Fi de la casa</b>: chat, botón para
+        hablar con el micrófono del celular y la respuesta suena allá. Solo funciona dentro de la casa.</p>
+      <div id="movilApagado"><button class="btn primario" id="btnMovilActivar" style="width:100%">Activar</button></div>
+      <div id="movilActivo" style="display:none">
+        <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin: 6px 0 10px">
+          <div id="movilQR" style="width:150px; height:150px; flex:none"></div>
+          <div style="flex:1; min-width:180px">
+            <div style="color: var(--muted); font-size: 13px">1. En el celular abre:</div>
+            <div id="movilUrl" style="font-family: var(--mono); font-size: 16px; color: var(--text); user-select: all; margin-bottom: 8px"></div>
+            <div style="color: var(--muted); font-size: 13px">2. Escribe este código:</div>
+            <div id="movilPin" style="font-family: var(--mono); font-size: 30px; letter-spacing: .25em; color: var(--cyan)"></div>
+          </div>
+        </div>
+        <p class="nota-cfg">El celular avisará que «la conexión no es privada» (el certificado es de tu propio PC): pulsa
+          <b>Configuración avanzada → Continuar</b>. Es normal y solo pasa la primera vez.</p>
+        <p class="nota-cfg" id="movilFirewall"></p>
+        <button class="btn" id="btnMovilFirewall" style="display:none; width:100%; margin-bottom:6px">Permitir en el firewall (solo red privada; Windows pedirá permiso)</button>
+      </div>
+      <p class="nota-cfg" id="movilError" style="color: var(--red)"></p>
+      <div class="acciones">
+        <button class="btn" id="btnMovilDesvincular" style="margin-right:auto; display:none">Desvincular celulares</button>
+        <button class="btn" id="btnMovilApagar" style="display:none">Apagar</button>
+        <button class="btn" id="btnMovilCerrar">Cerrar</button>
       </div>
     </div>
   </div>
@@ -512,6 +543,10 @@ window.jarvisEvento = function (ev) {
       $("chipJuego").style.display = ev.activo ? "" : "none";
       $("chipJuego").textContent = ev.activo ? "🎮 Modo juego: " + (ev.juego || "") : "";
       break;
+    case "movil":
+      $("chipMovil").style.color = ev.activo ? "var(--green)" : "";
+      if (ev.activo && ev.pin && $("veloMovil").classList.contains("visible")) $("movilPin").textContent = ev.pin;
+      break;
     case "confirmar":
       $("textoConfirmar").textContent = ev.texto; $("veloConfirmar").classList.add("visible");
       $("veloConfirmar").dataset.id = ev.id; $("btnNo").focus(); break;
@@ -622,6 +657,28 @@ async function abrirAjustes(primeraVez) {
   setTimeout(() => $("cfNombre").focus(), 50);
 }
 $("chipAjustes").onclick = () => abrirAjustes(false);
+// ---------- Jarvis en el celular ----------
+function pintarMovil(e) {
+  $("movilApagado").style.display = e.activo ? "none" : "";
+  $("movilActivo").style.display = e.activo ? "" : "none";
+  $("btnMovilApagar").style.display = e.activo ? "" : "none";
+  $("btnMovilDesvincular").style.display = e.dispositivos ? "" : "none";
+  $("movilError").textContent = e.error || "";
+  if (!e.activo) return;
+  $("movilUrl").textContent = e.url; $("movilPin").textContent = e.pin; $("movilQR").innerHTML = e.qr || "";
+  const svg = $("movilQR").querySelector("svg"); if (svg) { svg.setAttribute("width", "150"); svg.setAttribute("height", "150"); }
+  let t = e.dispositivos ? `Celulares emparejados: ${e.dispositivos}. ` : "";
+  if (e.publica) t += "⚠ Tu red de Windows está como «Pública»: cámbiala a «Privada» (Configuración → Red e Internet → tu red). ";
+  if (!e.regla) t += "Falta permitir el puerto en el firewall de Windows (botón de abajo).";
+  $("movilFirewall").textContent = t; $("btnMovilFirewall").style.display = e.regla ? "none" : "";
+  $("chipMovil").style.color = "var(--green)";
+}
+$("chipMovil").onclick = async () => { if (!api()) return; $("veloMovil").classList.add("visible"); pintarMovil(await api().movil_info()); };
+$("btnMovilActivar").onclick = async () => { $("movilError").textContent = "Activando…"; pintarMovil(await api().movil_activar(true)); };
+$("btnMovilApagar").onclick = async () => { pintarMovil(await api().movil_activar(false)); $("chipMovil").style.color = ""; };
+$("btnMovilFirewall").onclick = async () => { $("movilFirewall").textContent = "Acepta el aviso de Windows…"; pintarMovil(await api().movil_firewall()); };
+$("btnMovilDesvincular").onclick = async () => { nota(await api().movil_desvincular()); pintarMovil(await api().movil_info()); };
+$("btnMovilCerrar").onclick = () => $("veloMovil").classList.remove("visible");
 // ---------- registro de voz ----------
 let vozIdx = 0, vozFrases = [], vozOk = 0;
 function pintarVoz() {
@@ -720,7 +777,7 @@ document.addEventListener("keydown", (e) => {
     if ($("veloConfirmar").classList.contains("visible")) return cerrarConfirmar(false);
     if ($("veloAjustes").classList.contains("visible") && $("btnCancelarAjustes").style.display !== "none")
       $("veloAjustes").classList.remove("visible");
-    $("veloMemoria").classList.remove("visible"); $("btnParar").click();
+    $("veloMemoria").classList.remove("visible"); $("veloMovil").classList.remove("visible"); $("btnParar").click();
   }
   if (e.code === "Space" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "SELECT" && !e.repeat) { e.preventDefault(); $("btnHablar").click(); }
 });

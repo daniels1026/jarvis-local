@@ -64,6 +64,12 @@ POR_DEFECTO = {
     # control del PC (mouse y teclado guiados por visión)
     "control_pc": True,
     "control_pc_max_pasos": 15,
+
+    # usar Jarvis desde el celular (página web en la red de la casa, con código de emparejamiento)
+    "movil": False,
+    "movil_puerto": 8765,
+    "movil_voz": True,             # la respuesta hablada suena en el celular
+    "movil_voz_en_pc": False,      # además, que suene en los parlantes del PC
 }
 
 

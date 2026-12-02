@@ -108,6 +108,37 @@ class Api:
         rutas = {"documentos": os.path.join(BASE, "documentos"), "proyecto": BASE}
         os.startfile(rutas.get(cual, BASE))
 
+    # ---- Jarvis en el celular ----
+    def movil_info(self):
+        import movil
+        e = dict(movil.ESTADO)
+        e["qr"] = movil.qr_svg(e["url"]) if e.get("activo") else ""
+        e["dispositivos"] = len(movil.dispositivos())
+        e["puerto"] = int(config.CFG.get("movil_puerto", 8765))
+        if e.get("activo"):
+            e["regla"] = movil.regla_existe(e["puerto"])
+            e["publica"] = movil.red_es_publica()
+        return e
+
+    def movil_activar(self, activo):
+        import movil
+        config.guardar({"movil": bool(activo)})
+        if activo:
+            movil.iniciar(self._nucleo)
+        else:
+            movil.detener()
+        return self.movil_info()
+
+    def movil_firewall(self):
+        """Crea la regla del firewall (solo red privada). Windows pide permiso de administrador: lo acepta el usuario."""
+        import movil
+        movil.abrir_firewall(int(config.CFG.get("movil_puerto", 8765)))
+        return self.movil_info()
+
+    def movil_desvincular(self):
+        import movil
+        return movil.desvincular_todos()
+
     # ---- "que solo obedezca mi voz" ----
     def voz_estado(self):
         import voz_propia
@@ -264,6 +295,8 @@ def main():
     api = Api()
     api._nucleo = jarvis.Nucleo(modo="ui", con_voz=True)
     jarvis.suscribir(api.evento)
+    import movil
+    jarvis.suscribir(movil.al_evento)              # Jarvis en el celular (si está activado)
 
     ventana = webview.create_window(
         "J.A.R.V.I.S.", url=os.path.join(BASE, "ui", "index.html"), js_api=api,
@@ -329,6 +362,8 @@ def main():
                 reabrir("La ventana dejó de responder (se cayó su motor WebView2)")
 
     def al_iniciar():
+        if config.CFG.get("movil"):
+            threading.Thread(target=movil.iniciar, args=(api._nucleo,), daemon=True).start()
         threading.Thread(target=arrancar_nucleo, args=(api,), daemon=True).start()
         threading.Thread(target=vigilar_ram, daemon=True).start()
         threading.Thread(target=vigilar_ventana, daemon=True).start()
