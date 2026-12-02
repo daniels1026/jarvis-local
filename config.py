@@ -17,7 +17,9 @@ POR_DEFECTO = {
     "nombre_usuario": "",          # cómo se llama quien lo usa
     "trato": "señor",              # cómo lo llama JARVIS: "señor", "señora", su nombre, "jefe"...
     "idioma": "es",
-    "ciudad": "",                  # para el clima y el resumen del día (solo su nombre sale a internet)
+    "ciudad": "",
+    "negocio": {},                 # nombre, telefono, documento, datos_pago, ciudad (para las facturas)
+    "codigo_pais": "57",           # para WhatsApp: celulares sin indicativo se toman de este país                  # para el clima y el resumen del día (solo su nombre sale a internet)
     "resumen_al_iniciar": True,    # la primera vez que se abre en el día, saluda con el resumen
     "ultimo_resumen": "",          # fecha del último resumen automático (lo maneja Jarvis)
 
@@ -45,7 +47,11 @@ POR_DEFECTO = {
     "activacion": "ambos",         # "espanol" (di "Jarvis") | "hey_jarvis" | "ambos"
     "umbral_wake": 0.65,            # más alto = menos activaciones falsas con música o Discord
     "barge_in": True,
-    "atajo": "ctrl+alt+j",         # atajo global para hablarle desde cualquier programa o juego
+    "atajo": "ctrl+alt+j",
+    "atajo_dictado": "ctrl+alt+d",  # atajo para dictar donde esté el cursor
+    "solo_mi_voz": False,          # True = ignora órdenes de otras voces (Ajustes > Que solo obedezca mi voz)
+    "voz_huella": "",              # huella de voz del usuario (la crea el registro de voz)
+    "umbral_hablante": 0.55,       # similitud mínima con tu huella (se ajusta sola al registrarte)         # atajo global para hablarle desde cualquier programa o juego
 
     # modo juego: al abrir un juego libera la tarjeta de video y deja de escuchar
     "modo_juego": True,

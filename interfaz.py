@@ -108,6 +108,35 @@ class Api:
         rutas = {"documentos": os.path.join(BASE, "documentos"), "proyecto": BASE}
         os.startfile(rutas.get(cual, BASE))
 
+    # ---- "que solo obedezca mi voz" ----
+    def voz_estado(self):
+        import voz_propia
+        return {"disponible": voz_propia.disponible(), "activo": voz_propia.activo(),
+                "grabadas": voz_propia.contar(), "frases": voz_propia.FRASES}
+
+    def voz_registro(self, empezar):
+        """Durante el registro Jarvis no escucha (para no ejecutar las frases que se leen)."""
+        if empezar:
+            self._mic_antes = jarvis.Oido.activo
+            jarvis.Oido.activo = False
+        else:
+            jarvis.Oido.activo = getattr(self, "_mic_antes", True)
+        return True
+
+    def voz_grabar(self, indice):
+        import voz_propia
+        return voz_propia.grabar(int(indice))
+
+    def voz_entrenar(self):
+        import voz_propia
+        r = voz_propia.entrenar()
+        self.voz_registro(False)
+        return r
+
+    def voz_borrar(self):
+        import voz_propia
+        return voz_propia.borrar()
+
     def ver_agenda(self):
         import agenda
         return [f"{agenda.describir(c)}: {i['texto']}" for c, i in agenda.pendientes()][:40]

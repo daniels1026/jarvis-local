@@ -119,19 +119,42 @@ Pulsa **Escritura**. En este modo Jarvis:
 
 ---
 
-## 🖱 Control del PC (como lo haría una persona)
-Jarvis toma una captura de pantalla y el modelo de visión decide la siguiente acción (clic, escribir, tecla o scroll). La ejecuta, vuelve a mirar y repite hasta terminar, con un máximo de 15 pasos.
-
-**Seguridad:**
+## 🖱 Control del PC en cualquier programa
+Jarvis **lee la lista real de botones, casillas y menús de la ventana** con *UI Automation* de Windows, los numera sobre la captura de pantalla y el modelo de visión elige "pulsa el 7" en vez de adivinar coordenadas. Por eso funciona en casi cualquier programa: Bloc de notas, Word, Excel, el navegador, WhatsApp, el explorador de archivos o la configuración de Windows. Si un programa no expone sus controles (algunos juegos), usa la imagen. También sabe **abrir programas y cambiar de ventana**, y escribe pegando el texto, así que las tildes y la ñ salen bien.
+- "**Lee lo que dice esta ventana**": lee el texto de la ventana activa (un chat, un documento o un formulario).
 - **Pide permiso antes de empezar cada tarea.**
-- **Freno de emergencia:** presiona **Esc** o lleva el mouse a **una esquina** de la pantalla.
-- **Nunca** escribe contraseñas ni datos de pago, y rechaza tareas de compras, bancos o claves.
-- Todo queda anotado en `bitacora_pc.txt`.
-- Se puede desactivar en AJUSTES.
+- **Freno de emergencia:** **Esc**, o lleva el mouse a **una esquina**.
+- **Nunca** escribe contraseñas ni datos de tarjeta, ni hace pagos, transferencias o compras.
+- Todo queda anotado en `bitacora_pc.txt`. Se desactiva en AJUSTES.
 
-**Limitación honesta:** con un modelo de visión de 4B la puntería es limitada. Funciona bien en tareas simples, como escribir en un programa o pulsar un botón visible. En tareas largas o con muchos elementos pequeños, puede equivocarse.
+**Limitación honesta:** el modelo de visión es pequeño (4B). En tareas largas puede equivocarse, así que es mejor pedirle pasos concretos.
 
----
+## ✍️ Dictado en cualquier programa: Ctrl+Alt+D
+Pon el cursor donde quieras escribir (Word, un chat o un correo), pulsa **Ctrl+Alt+D** y habla: Jarvis escribe lo que dijiste ahí mismo. También funciona diciendo "**Jarvis, dicta**…".
+
+## 💼 Ventas: catálogo, clientes, deudas y facturas
+Pensado para un negocio pequeño que vende por WhatsApp:
+- "Guarda el producto **loción Ocean a 90 000**, quedan 12": crea el **catálogo con precios e inventario**.
+- "Ana Gómez, celular 3001234567, vive en Chapinero": guarda la **libreta de clientes**.
+- "**Vendí 2 lociones Ocean y 1 crema a Ana, pagó 100 000**": registra la venta, descuenta el inventario y anota cuánto **queda debiendo**.
+- "**¿Cuánto vendí esta semana? ¿Quién me debe?**", "Ana me pagó lo que debía".
+- "**Hazle la factura a Ana**": genera una **factura en imagen (PNG)** lista para mandar, con los datos de tu negocio (nombre, NIT, cuenta para pagos), que se configuran una sola vez.
+- "**Pásame las ventas a Excel**".
+Todo se guarda en la carpeta `ventas/` de tu PC.
+
+## 💬 WhatsApp
+"**Mándale a Ana la factura por WhatsApp** y dile que gracias por su compra." Jarvis abre el chat, pega el mensaje (y la imagen, si hay) y lo envía. **Siempre te muestra el mensaje y te pide confirmación antes de enviarlo.** También puede dejarlo **solo como borrador** o **leer el chat abierto** ("¿qué me escribió Ana?").
+- Necesita **WhatsApp de escritorio** (Microsoft Store) o **WhatsApp Web con la sesión iniciada** en el navegador.
+- Los números de 10 dígitos se toman como de Colombia (+57); se cambia con `"codigo_pais"` en `config.json`.
+- **No hace envíos masivos**: es un mensaje a la vez, y siempre con tu confirmación.
+
+## 🔊 Leer en voz alta, ⏱ Pomodoro y ▶️ YouTube
+- "**Léeme el capítulo 2 de mi tesis**" o "lee este PDF desde la página 5": lo lee con la voz de Jarvis. Para detenerlo, pulsa **Callar**.
+- "**Pomodoro de 25 minutos**": te avisa al terminar el trabajo y el descanso. Para pararlo: "cancela el pomodoro".
+- "**Resume este video** https://youtu.be/…": usa los subtítulos del video y también sirve con videos largos.
+
+## 🎙 Que solo obedezca mi voz
+En **⚙ Ajustes → 🎙 Que solo obedezca mi voz**, lee 6 frases cortas. Jarvis calcula tu **huella de voz** (modelo WeSpeaker, ~26 MB, 100% local) y desde ahí **ignora la tele, la música, Discord u otras personas**. Las muestras y la huella quedan en `modelos/voz/` y nunca salen de tu PC. Para volver a escuchar a cualquiera, entra al mismo botón y pulsa **Borrar mi voz**.
 
 ## 📅 Agenda, ☀️ resumen del día y 🌤️ clima
 - **Los recordatorios no se pierden** aunque cierres Jarvis o apagues el PC: se guardan en `agenda.json`. Cuando llega la hora, avisa **con voz y con una notificación de Windows**. Si Jarvis estaba cerrado, te cuenta al abrirlo lo que venció.
@@ -246,7 +269,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
                                               │
  interfaz (pywebview) ◄─ eventos ─ Núcleo ────┤
                                               ▼
-            Ollama (qwen3) + 49 herramientas + MCP ──► Piper (voz)
+            Ollama (qwen3) + 65 herramientas + MCP ──► Piper (voz)
               │            │            │           │            │
         qwen3-vl (visión  embeddings   internet   Word/tesis   mouse y teclado
         y control del PC) (documentos)
@@ -259,7 +282,9 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `interfaz.py` + `ui/index.html` | Ventana HUD, asistente de primer arranque y ajustes |
 | `herramientas.py` | Herramientas del PC, internet, archivos y memoria |
 | `escritura.py` | Modo tesis: Word por secciones, revisión y referencias |
-| `control_pc.py` | Control del mouse y el teclado guiado por visión |
+| `control_pc.py` | Control de cualquier programa: elementos de UI Automation numerados + visión |
+| `ventas.py` · `whatsapp.py` | Catálogo, clientes, ventas, deudas, facturas PNG y WhatsApp |
+| `extras.py` · `voz_propia.py` | Leer en voz alta, Pomodoro, resumir YouTube y "solo mi voz" |
 | `analisis.py` · `excel.py` | Análisis de datos (intérprete de Python) y Excel |
 | `correo.py` · `imagenes.py` + `imagen_worker.py` | Correos (borrador o envío) y creación de imágenes |
 | `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, clima y resumen del día |

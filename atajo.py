@@ -25,7 +25,7 @@ def _parsear(combo):
     return mods, vk
 
 
-def iniciar(combo, al_pulsar, avisar=print):
+def iniciar(combo, al_pulsar, avisar=print, ident=1, para="hablarme desde cualquier programa"):
     """Registra el atajo en un hilo propio (RegisterHotKey necesita su propio bucle de mensajes)."""
     mods, vk = _parsear(combo or "ctrl+alt+j")
     if not vk:
@@ -34,10 +34,10 @@ def iniciar(combo, al_pulsar, avisar=print):
 
     def bucle():
         u32 = ctypes.windll.user32
-        if not u32.RegisterHotKey(None, 1, mods | MOD_NOREPEAT, vk):
+        if not u32.RegisterHotKey(None, ident, mods | MOD_NOREPEAT, vk):
             print(f"  [!] No pude registrar el atajo {combo}: otro programa ya lo usa. Cámbialo en config.json (atajo).")
             return
-        print(f"  Atajo global: {combo.upper()} para hablarme desde cualquier programa")
+        print(f"  Atajo global: {combo.upper()} para {para}")
         msg = wintypes.MSG()
         while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == WM_HOTKEY:
@@ -46,4 +46,4 @@ def iniciar(combo, al_pulsar, avisar=print):
                 except Exception as e:
                     print(f"  [atajo] {e}")
 
-    threading.Thread(target=bucle, daemon=True, name="atajo").start()
+    threading.Thread(target=bucle, daemon=True, name=f"atajo-{ident}").start()

@@ -261,10 +261,28 @@
       </div>
       <label class="fila"><input id="cfVoz" type="checkbox"> Responder también con voz</label>
       <label class="fila"><input id="cfControl" type="checkbox"> Permitir que controle el mouse y el teclado (siempre pide permiso antes)</label>
+      <button class="btn" id="btnMiVoz" type="button" style="width:100%; margin: 4px 0 6px">🎙 Que solo obedezca mi voz</button>
       <p class="nota-cfg" id="notaReinicio"></p>
       <div class="acciones">
         <button class="btn" id="btnCancelarAjustes">Cancelar</button>
         <button class="btn primario" id="btnGuardarAjustes">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="velo" id="veloVoz">
+    <div class="modal" style="border-color: var(--cyan); box-shadow: 0 0 40px rgba(51,214,255,.15)">
+      <h2 style="color: var(--cyan)">Que solo obedezca mi voz</h2>
+      <p class="intro" id="vozIntro">Lee en voz alta cada frase cuando pulses <b>Grabar</b> (4 segundos). Con esto Jarvis
+        aprende tu voz y deja de hacer caso a la tele, la música u otras personas. Todo queda en tu PC.</p>
+      <div id="vozFrase" style="font-size:22px; font-weight:600; color: var(--text); margin: 14px 0; min-height: 60px"></div>
+      <div id="vozProgreso" style="font-family: var(--mono); font-size: 13px; color: var(--muted)"></div>
+      <p class="nota-cfg" id="vozNota"></p>
+      <div class="acciones">
+        <button class="btn" id="btnVozBorrar" style="margin-right:auto; display:none">Borrar mi voz</button>
+        <button class="btn" id="btnVozCerrar">Cancelar</button>
+        <button class="btn" id="btnVozGrabar">● Grabar</button>
+        <button class="btn primario" id="btnVozGuardar" disabled>Guardar mi voz</button>
       </div>
     </div>
   </div>
@@ -604,6 +622,43 @@ async function abrirAjustes(primeraVez) {
   setTimeout(() => $("cfNombre").focus(), 50);
 }
 $("chipAjustes").onclick = () => abrirAjustes(false);
+// ---------- registro de voz ----------
+let vozIdx = 0, vozFrases = [], vozOk = 0;
+function pintarVoz() {
+  $("vozFrase").textContent = vozIdx < vozFrases.length ? "«" + vozFrases[vozIdx] + "»" : "¡Listo! Pulsa «Guardar mi voz».";
+  $("vozProgreso").textContent = `Grabadas: ${vozOk} de ${vozFrases.length} (mínimo 4)`;
+  $("btnVozGuardar").disabled = vozOk < 4;
+  $("btnVozGrabar").disabled = vozIdx >= vozFrases.length;
+}
+$("btnMiVoz").onclick = async () => {
+  const e = await api().voz_estado();
+  if (!e.disponible) { $("notaReinicio").textContent = "Falta el componente de voz (sherpa-onnx). Ejecuta Instalar.bat de nuevo."; return; }
+  vozFrases = e.frases; vozIdx = 0; vozOk = 0;
+  $("btnVozBorrar").style.display = e.activo ? "" : "none";
+  $("vozNota").textContent = e.activo ? "Ya tienes una voz guardada: grabar de nuevo la reemplaza." : "";
+  await api().voz_registro(true);
+  $("veloAjustes").classList.remove("visible"); $("veloVoz").classList.add("visible"); pintarVoz();
+};
+$("btnVozGrabar").onclick = async () => {
+  $("btnVozGrabar").disabled = true; $("btnVozGrabar").textContent = "● Grabando… lee la frase";
+  $("btnVozGrabar").classList.add("escuchando");
+  const r = await api().voz_grabar(vozIdx);
+  $("btnVozGrabar").classList.remove("escuchando"); $("btnVozGrabar").textContent = "● Grabar";
+  $("vozNota").style.color = r.ok ? "var(--green)" : "var(--red)"; $("vozNota").textContent = r.mensaje;
+  if (r.ok) { vozOk++; vozIdx++; }
+  pintarVoz();
+};
+$("btnVozGuardar").onclick = async () => {
+  $("vozNota").style.color = "var(--muted)"; $("vozNota").textContent = "Calculando tu huella de voz…";
+  const r = await api().voz_entrenar();
+  $("vozNota").style.color = r.ok ? "var(--green)" : "var(--red)"; $("vozNota").textContent = r.mensaje;
+  if (r.ok) { nota("🎙 " + r.mensaje); setTimeout(() => $("veloVoz").classList.remove("visible"), 1800); }
+};
+$("btnVozBorrar").onclick = async () => {
+  const r = await api().voz_borrar(); await api().voz_registro(false);
+  nota(r.mensaje); $("veloVoz").classList.remove("visible");
+};
+$("btnVozCerrar").onclick = async () => { await api().voz_registro(false); $("veloVoz").classList.remove("visible"); };
 let servidorProbado = null;
 $("cfCerebro").onchange = () => { $("bloqueServidor").style.display = $("cfCerebro").value === "cliente" ? "" : "none"; };
 $("btnProbarServidor").onclick = async () => {

@@ -310,3 +310,23 @@ def borrar_recordatorio(que):
         _guardar(items)
     H._emitir("agenda", total=len(pendientes()))
     return f"Borrado: {mejor['texto']} ({describir(datetime.fromisoformat(mejor['cuando']))})."
+
+
+def agregar(mensaje, cuando):
+    """Agrega un recordatorio con fecha exacta (lo usan Pomodoro y otras herramientas)."""
+    with _lock:
+        items = _cargar()
+        items.append({"id": uuid.uuid4().hex[:8], "texto": mensaje, "cuando": cuando.isoformat(timespec="minutes"),
+                      "creado": datetime.now().isoformat(timespec="minutes"), "avisado": False})
+        _guardar(items)
+
+
+def borrar_si(condicion):
+    """Borra los recordatorios pendientes que cumplan la condición. Devuelve cuántos borró."""
+    with _lock:
+        items = _cargar()
+        quedan = [i for i in items if i.get("avisado") or not condicion(i)]
+        n = len(items) - len(quedan)
+        if n:
+            _guardar(quedan)
+    return n

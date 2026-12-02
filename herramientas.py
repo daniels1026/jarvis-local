@@ -28,6 +28,7 @@ _memoria = None     # jarvis.py inyecta el objeto Memoria
 _biblioteca = None  # jarvis.py inyecta la Biblioteca de documentos
 _confirmar = lambda texto: False   # jarvis.py inyecta cómo pedir confirmación (ventana / voz / consola)
 _emitir = lambda tipo, **datos: None  # jarvis.py inyecta su bus de eventos (para la interfaz)
+_leer_voz = lambda partes: None      # jarvis.py inyecta la lectura en voz alta (leer_en_voz_alta)
 
 # Rutas que JARVIS nunca lee ni abre: credenciales, claves, contraseñas guardadas del navegador.
 _RUTAS_PROHIBIDAS = re.compile(

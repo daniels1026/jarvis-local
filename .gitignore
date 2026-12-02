@@ -48,3 +48,6 @@ imagenes/
 agenda.json
 agenda.json.tmp
 rutinas.json
+
+# datos del negocio (ventas, clientes, facturas)
+ventas/

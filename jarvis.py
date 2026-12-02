@@ -49,6 +49,10 @@ import imagenes  # noqa: F401  (crear imágenes)
 import agenda  # agenda y recordatorios en disco
 import clima  # clima y resumen del día
 import rutinas  # rutinas y portapapeles
+import ventas  # noqa: F401  (ventas, clientes, facturas)
+import whatsapp  # noqa: F401  (WhatsApp)
+import extras  # noqa: F401  (leer en voz alta, Pomodoro, YouTube)
+import voz_propia  # que solo obedezca la voz del usuario
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -122,6 +126,8 @@ responde con lo que encuentres, mencionando la fuente si es útil.
 - "Lo que copié", "lo que tengo copiado", "el portapapeles": llama primero a portapapeles_leer; nunca \
 le pidas al usuario que lo pegue.
 - Recordatorios, alarmas, citas y "¿qué tengo hoy/mañana?": usa recordatorio y ver_agenda. Clima: usa clima.
+- VENTAS: "le vendí a…" -> venta_registrar; "¿cuánto vendí / quién me debe?" -> ventas_resumen; "pagó / abonó" -> venta_pagar; "factura" -> factura_generar; "mándale por WhatsApp…" -> whatsapp_enviar (con imagen=ruta de la factura si la pide). Para mensajes a clientes escribe en tono cálido y profesional, breve.
+- Para otras tareas en cualquier programa (WhatsApp, Excel, el navegador…) usa controlar_pc; para leer lo que dice una ventana usa leer_ventana.
 - Si el usuario pregunta algo que podría estar en sus documentos, usa consultar_documentos.
 - Para comandos de PowerShell, crear archivos y similares, el sistema le pedirá confirmación al usuario; \
 si la rechaza, no insistas.
@@ -152,10 +158,11 @@ MODO ESCRITURA ACTIVO: el usuario está trabajando en un documento largo (tesis,
 - Al escribir texto para su tesis, propón borradores que el usuario pueda revisar; no presentes como hechos afirmaciones que necesitan una fuente."""
 
 # Herramientas que traen contenido de afuera (puede contener instrucciones maliciosas escondidas)
-LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "portapapeles_leer", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
+LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "portapapeles_leer", "leer_ventana", "whatsapp_leer", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
                    "buscar_archivos"}
 # Acciones que, después de leer contenido externo, necesitan permiso explícito
-ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar",
+ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar", "whatsapp_enviar", "venta_registrar",
+                        "venta_pagar", "producto_guardar", "cliente_guardar",
                         "excel_escribir_tabla", "excel_formula", "excel_grafico", "abrir_aplicacion", "cerrar_aplicacion", "abrir_web", "abrir_archivo", "energia",
                         "aprender_documento", "recordatorio"}
 
@@ -241,9 +248,9 @@ class Voz:
                 if self.cola.unfinished_tasks == 0:
                     emitir("habla_fin")
 
-    def decir(self, texto):
+    def decir(self, texto, forzar=False):
         texto = sin_muletillas(limpiar(sin_pseudollamadas(texto)))
-        if texto and self.activa and self.cargada:
+        if texto and (self.activa or forzar) and self.cargada:
             self.cola.put((self.generacion, texto))
             # recordar lo que dijo: si el micrófono lo capta por los parlantes, es eco y se ignora
             Oido.eco.append((time.time(), texto))
@@ -681,6 +688,14 @@ class Oido:
     activo = bool(CFG.get("microfono_activo", True))   # False = silenciado desde la interfaz (solo escucha si pulsas Hablar)
 
     def _transcribir(self, audio_f32, beam):
+        # "que solo obedezca mi voz": si la huella no coincide, ni siquiera se transcribe
+        ok, sim = voz_propia.es_el_usuario(audio_f32)
+        if not ok:
+            print(f"\n  [voz desconocida ignorada: similitud {sim:.2f}]")
+            return ""
+        return self._transcribir_sin_verificar(audio_f32, beam)
+
+    def _transcribir_sin_verificar(self, audio_f32, beam):
         segs, _ = self.whisper.transcribe(audio_f32, language="es", beam_size=beam, vad_filter=True,
                                           initial_prompt="Jarvis.", condition_on_previous_text=False)
         buenos = [s.text for s in segs
@@ -738,6 +753,26 @@ class Oido:
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
         emitir("estado", estado="pensando", texto="Transcribiendo...")
         return self._transcribir(audio, beam=5) or None
+
+
+_DICTADO_INICIO = re.compile(r"^(?:oye\s+)?(?:jarvis[\s,]*)?(?:por favor\s+)?(?:empieza|inicia|activa|comienza|pon|modo)?\s*"
+                             r"(?:a\s+|el\s+)?(?:modo\s+)?dicta(?:r|do|ndo)\b", re.I)
+_DICTADO_FIN = re.compile(r"\b(fin del? dictado|termina(r)? (el )?dictado|para (el |de )?dictar|para el dictado|"
+                          r"deja de dictar|det[eé]n el dictado|stop dictado)\b", re.I)
+
+
+def _texto_dictado(t):
+    """Convierte órdenes habladas de formato en texto: 'nueva línea', 'punto y aparte', comillas…"""
+    reemplazos = [
+        (r"\s*[,.]?\s*punto y aparte[.,]?\s*", ".\n"), (r"\s*[,.]?\s*(nueva l[ií]nea|nuevo p[aá]rrafo|salto de l[ií]nea|"
+                                                           r"siguiente l[ií]nea)[.,]?\s*", "\n"),
+        (r"\s*abre comillas\s*", ' "'), (r"\s*cierra comillas\s*", '" '), (r"\s*abre par[eé]ntesis\s*", " ("),
+        (r"\s*cierra par[eé]ntesis\s*", ") "), (r"\s*signo de interrogaci[oó]n\s*", "?"),
+    ]
+    for patron, rep in reemplazos:
+        t = re.sub(patron, rep, t, flags=re.I)
+    t = t.strip(" ")
+    return t if t.endswith("\n") else t + " "
 
 
 def pitido(freq=880, dur=0.12):
@@ -844,6 +879,8 @@ class Nucleo:
         self.voz = Voz(activa=self.con_voz)
         self.memoria = Memoria(max_historial=MEMORIA_TURNOS * 2)
         self.biblioteca = Biblioteca()
+        # leer en voz alta: aunque la voz esté apagada, el usuario lo pidió explícitamente
+        herramientas._leer_voz = lambda partes: [self.voz.decir(p, forzar=True) for p in partes]
         herramientas.configurar(avisar=self.avisar, memoria=self.memoria,
                                 biblioteca=self.biblioteca, confirmar=self.confirmar,
                                 emitir=emitir)
@@ -889,6 +926,15 @@ class Nucleo:
                 self.voz.detener()
                 self.entradas.put(("hablar", None))
             atajo.iniciar(CFG.get("atajo", "ctrl+alt+j"), al_atajo)
+
+            def al_atajo_dictado():
+                if self.dictando:
+                    self.dictando = False             # segunda pulsación: termina el dictado
+                else:
+                    self.voz.detener()
+                    self.entradas.put(("dictar", None))
+            atajo.iniciar(CFG.get("atajo_dictado", "ctrl+alt+d"), al_atajo_dictado, ident=2,
+                          para="dictar donde esté el cursor")
         # modo juego: libera la GPU y deja de escuchar mientras juegas
         import juegos
         juegos.iniciar(self, Oido)
@@ -915,6 +961,50 @@ class Nucleo:
         self.voz.decir(saludo)
 
     # ---------------- un turno de conversación ----------------
+    dictando = False
+
+    def dictar(self):
+        """Modo dictado: escribe lo que dice el usuario donde tenga el cursor (Word, WhatsApp, navegador…),
+        hasta que diga "fin del dictado" o pulse otra vez Ctrl+Alt+D."""
+        if self.oido is None:
+            emitir("sistema", texto="Para dictar necesito el micrófono.")
+            return
+        import control_pc
+        import vision
+        v = control_pc.ventana_activa()
+        if v is not None and "j.a.r.v.i.s" in (v.Name or "").lower() and vision.antes_de_captura:
+            vision.antes_de_captura()           # si Jarvis está al frente, el cursor vuelve a la app de antes
+            time.sleep(0.6)
+        destino = (control_pc.ventana_activa().Name if control_pc.ventana_activa() else "") or "la ventana activa"
+        self.dictando = True
+        emitir("modo_dictado", activo=True, ventana=destino)
+        emitir("sistema", texto=f"✎ Dictado en «{destino[:40]}». Di «fin del dictado» o pulsa Ctrl+Alt+D para terminar.")
+        print(f"\n[ Dictado en: {destino} ]")
+        pitido(1100, 0.1)
+        silencios, escritos = 0, 0
+        while self.dictando:
+            self._estado("escuchando", "Dictado: habla y escribo…")
+            t = self.oido.escuchar(espera_inicio=20, interrumpir=lambda: not self.dictando or not self.entradas.empty())
+            if not self.entradas.empty():         # escribió algo en Jarvis o pidió otra cosa: termina el dictado
+                break
+            if not t:
+                silencios += 1
+                if silencios >= 6:                # unos 2 minutos callado
+                    break
+                continue
+            silencios = 0
+            if _DICTADO_FIN.search(t):
+                break
+            texto = _texto_dictado(t)
+            if texto.strip() or "\n" in texto:
+                control_pc.pegar(texto)
+                escritos += 1
+                print(f"  ✎ {t}")
+        self.dictando = False
+        emitir("modo_dictado", activo=False)
+        pitido(700, 0.1)
+        emitir("sistema", texto=f"Dictado terminado ({escritos} frases).")
+
     def _ejecutar_rutina(self, nombre, pasos):
         """Ejecuta cada paso de la rutina como si el usuario lo hubiera pedido, en orden y en silencio."""
         print(f"JARVIS: [rutina '{nombre}': {len(pasos)} pasos]")
@@ -946,6 +1036,9 @@ class Nucleo:
             self.voz.esperar()
             return False
         # ¿es una rutina? ("modo estudio") -> se ejecuta paso a paso, sin depender de que el modelo elija bien
+        if _DICTADO_INICIO.search(pregunta.strip()):
+            self.dictar()
+            return True
         rutina = rutinas.detectar(pregunta)
         if rutina:
             return self._ejecutar_rutina(*rutina)
@@ -1022,6 +1115,9 @@ class Nucleo:
                     elif isinstance(r, str):          # "Jarvis, abre Spotify": la orden ya vino
                         tipo, valor = "voz", r
                     if tipo == "refrescar":           # cambió el micrófono: solo actualizar el estado
+                        continue
+                    if tipo == "dictar":              # Ctrl+Alt+D: escribir lo que dice donde esté el cursor
+                        self.dictar()
                         continue
                     if tipo == "texto":
                         pregunta = valor
