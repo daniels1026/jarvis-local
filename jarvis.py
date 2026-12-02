@@ -55,6 +55,7 @@ import extras  # noqa: F401  (leer en voz alta, Pomodoro, YouTube)
 import voz_propia  # que solo obedezca la voz del usuario
 import correo_lectura  # noqa: F401  (leer correo y calendario, solo lectura)
 import camara  # cámara opcional: presencia y "mira lo que te muestro"
+import traductor  # traductor en vivo del audio del PC
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -974,6 +975,7 @@ class Nucleo:
         suscribir(camara.al_evento)
         if CFG.get("camara"):
             camara.iniciar(self)
+        traductor._nucleo = self
         emitir("listo", memoria=len(self.memoria.datos), herramientas=len(herramientas.HERRAMIENTAS),
                documentos=len(self.biblioteca.archivos), configurado=bool(CFG.get("configurado")),
                microfono=Oido.activo)

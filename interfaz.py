@@ -139,6 +139,15 @@ class Api:
         import movil
         return movil.desvincular_todos()
 
+    # ---- traductor en vivo ----
+    def traductor(self, activo):
+        import traductor
+        if activo:
+            traductor.iniciar(self._nucleo)
+        else:
+            traductor.detener()
+        return bool(activo)
+
     # ---- cámara (opcional) ----
     def camara_activar(self, activo):
         import camara
@@ -288,6 +297,9 @@ class Api:
 
     # ---- de Python hacia la página ----
     def evento(self, tipo, datos):
+        if tipo == "subtitulo":                       # van a la ventanita del traductor, no al chat
+            _subtitulo(datos)
+            return
         ev = {"tipo": tipo, **datos}
         with self._lock:
             if not self._js_listo:
@@ -316,6 +328,52 @@ class Api:
                     f"window.jarvisEvento && window.jarvisEvento({json.dumps(ev, ensure_ascii=False)})")
             except Exception:
                 pass
+
+
+# ---- ventanita flotante de subtítulos (traductor en vivo) ----
+_sub = {"ventana": None}
+
+
+class ApiSubtitulos:
+    def traductor(self, activo):
+        import traductor
+        if not activo:
+            traductor.detener()
+
+
+def _abrir_subtitulos():
+    if _sub["ventana"] is not None:
+        return
+    try:
+        pantalla = webview.screens[0]
+        ancho, alto = min(1000, pantalla.width - 80), 130
+        x, y = (pantalla.width - ancho) // 2, pantalla.height - alto - 70
+    except Exception:
+        ancho, alto, x, y = 900, 130, None, None
+    v = webview.create_window("Subtítulos - Jarvis", url=os.path.join(BASE, "ui", "subtitulos.html"),
+                              js_api=ApiSubtitulos(), width=ancho, height=alto, x=x, y=y, frameless=True,
+                              on_top=True, easy_drag=True, background_color="#03070c")
+
+    def al_cerrar():
+        _sub["ventana"] = None
+        import traductor
+        if traductor.ESTADO["activo"]:
+            traductor.detener()
+    v.events.closed += al_cerrar
+    _sub["ventana"] = v
+
+
+def _cerrar_subtitulos():
+    v, _sub["ventana"] = _sub["ventana"], None
+    if v is not None:
+        threading.Thread(target=lambda: v.destroy(), daemon=True).start()
+
+
+def _subtitulo(datos):
+    v = _sub["ventana"]
+    if v is not None:
+        js = f"window.subtitulo && window.subtitulo({json.dumps(datos, ensure_ascii=False)})"
+        threading.Thread(target=lambda: v.evaluate_js(js), daemon=True).start()
 
 
 def arrancar_nucleo(api):
@@ -347,6 +405,8 @@ def main():
     # ocultar la ventana mientras JARVIS toma una captura de pantalla
     vision.antes_de_captura = lambda: ventana.minimize()
     vision.despues_de_captura = lambda: ventana.restore()
+    import traductor
+    traductor.abrir_ventana, traductor.cerrar_ventana = _abrir_subtitulos, _cerrar_subtitulos
 
     # ¿la cerró el usuario (botón X) o se cayó sola?
     estado = {"cerrada_por_usuario": False}

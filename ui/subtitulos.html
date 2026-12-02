@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Subtítulos</title>
+<style>
+  html, body { margin: 0; height: 100%; background: rgba(3, 7, 12, .88); color: #f2fbff; overflow: hidden;
+               font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+  body { display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 44px 10px 16px; box-sizing: border-box;
+         border: 1px solid rgba(51, 214, 255, .35); border-radius: 10px; cursor: move; }
+  #texto { font-size: 24px; line-height: 1.25; font-weight: 600; text-shadow: 0 1px 3px #000; }
+  #anterior { font-size: 16px; color: #9fd8ea; opacity: .75; margin-bottom: 2px; }
+  #original { font-size: 13px; color: #7fa7b6; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cerrar { position: absolute; top: 6px; right: 8px; background: none; border: 1px solid rgba(255, 85, 102, .6); color: #ff8899;
+            border-radius: 6px; width: 28px; height: 26px; cursor: pointer; font-size: 14px; }
+  #idioma { position: absolute; top: 8px; left: 16px; font-size: 11px; color: #33d6ff; letter-spacing: .1em; }
+</style>
+</head>
+<body class="pywebview-drag-region">
+  <div id="idioma">🌐 TRADUCTOR EN VIVO</div>
+  <button id="cerrar" title="Apagar el traductor">✕</button>
+  <div id="anterior"></div>
+  <div id="texto">Escuchando el audio del PC…</div>
+  <div id="original"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+window.subtitulo = function (ev) {
+  const actual = $("texto").textContent;
+  if (actual && !actual.startsWith("Escuchando")) $("anterior").textContent = actual;
+  $("texto").textContent = ev.texto || "";
+  $("original").textContent = ev.idioma && ev.idioma !== "español" ? `(${ev.idioma}) ${ev.original}` : "";
+  $("idioma").textContent = "🌐 " + (ev.idioma ? ev.idioma.toUpperCase() + " → ESPAÑOL" : "TRADUCTOR EN VIVO");
+};
+$("cerrar").onclick = () => window.pywebview && window.pywebview.api.traductor(false);
+</script>
+</body>
+</html>

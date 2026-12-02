@@ -174,6 +174,7 @@
       <div class="chip" id="chipCamara" style="display:none; border-color: var(--red); color: var(--red)" title="La cámara está encendida (las imágenes no se guardan)">● Cámara</div>
       <div class="chip" id="chipJuego" style="display:none; border-color: var(--green); color: var(--green)">🎮 Modo juego</div>
       <div class="chip boton" id="chipDocs" title="Abrir la carpeta donde pones tus PDF y documentos para que Jarvis los lea">📁 Mis documentos <b id="docs">0</b></div>
+      <div class="chip boton" id="chipTraductor" title="Subtítulos en español de lo que suena en el PC (videos, reuniones…)">🌐 Traducir</div>
       <div class="chip boton" id="chipMovil" title="Usar Jarvis desde el navegador del celular (red de la casa)">📱 Celular</div>
       <div class="chip boton" id="chipAjustes" title="Tu nombre, micrófono, cómo llamarlo, cerebro…">⚙ Ajustes</div>
       <div class="chip"><b id="reloj">--:--</b></div>
@@ -552,6 +553,7 @@ window.jarvisEvento = function (ev) {
       $("chipJuego").style.display = ev.activo ? "" : "none";
       $("chipJuego").textContent = ev.activo ? "🎮 Modo juego: " + (ev.juego || "") : "";
       break;
+    case "traductor": traductorActivo = !!ev.activo; $("chipTraductor").style.color = ev.activo ? "var(--green)" : ""; break;
     case "camara":
       $("chipCamara").style.display = ev.activa ? "" : "none";
       $("chipCamara").textContent = ev.foto ? "● Cámara: foto" : (ev.presente === false ? "● Cámara: no estás" : "● Cámara");
@@ -672,6 +674,13 @@ async function abrirAjustes(primeraVez) {
   setTimeout(() => $("cfNombre").focus(), 50);
 }
 $("chipAjustes").onclick = () => abrirAjustes(false);
+// ---------- traductor en vivo ----------
+let traductorActivo = false;
+$("chipTraductor").onclick = async () => {
+  if (!api()) return;
+  await api().traductor(!traductorActivo);
+  nota(!traductorActivo ? "🌐 Traductor en vivo: subtítulos en español de lo que suena en el PC." : "Traductor apagado.");
+};
 // ---------- voz natural (Kokoro) ----------
 async function pintarVoces(c) {
   const info = await api().voces_info(), sel = $("cfMotorVoz");
