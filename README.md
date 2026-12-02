@@ -98,6 +98,11 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | **Clima y resumen** | "¿Va a llover hoy?", "¿cómo está el clima en Medellín?", "Buenos días, Jarvis" |
 | **Rutinas** | "Cuando diga *modo estudio*, abre Word, pon el volumen en 30 y busca música lofi", luego solo "modo estudio" |
 | **Portapapeles** | "Resume / traduce / corrige lo que copié", "cópialo para pegarlo" |
+| **Tareas programadas** | "Todos los días a las 7 dime el clima y la agenda", "cada viernes a las 6 respalda mi tesis en D:\Respaldos" |
+| **Correo y calendario** | "¿Tengo correos nuevos?", "resume mis correos importantes", "¿qué tengo mañana?" (solo lectura) |
+| **Cámara** | "Mira lo que te muestro", "¿qué tengo en la mano?" (y, si la activas, saber si estás frente al PC) |
+| **Traductor en vivo** | "Traduce lo que suena", "pon subtítulos" → subtítulos en español de videos y reuniones |
+| **Desde el celular** | Botón 📱: chat y micrófono desde el navegador del celular, en la red de la casa |
 | Memoria | "Me llamo…", "recuerda que…", "¿qué sabes de mí?", "olvida lo de…" |
 | Opiniones | "¿Python o JavaScript?" Elige una y la justifica. |
 
@@ -213,6 +218,80 @@ Trabaja sobre el **archivo**, no sobre la ventana de Excel. **Nunca modifica tu 
 
 ---
 
+## 📱 Usar Jarvis desde el celular
+Abre Jarvis en el navegador del celular, conectado al **mismo Wi-Fi de la casa**: chat, el reactor, un botón 🎙 para hablarle con el micrófono del celular (el PC lo transcribe) y la respuesta suena **en el celular**.
+
+**Cómo se activa (una sola vez):**
+1. En Jarvis pulsa **📱 Celular → Activar**.
+2. Si dice que falta el firewall, pulsa **Permitir en el firewall**. Windows pedirá permiso de administrador: acéptalo. La regla solo abre el puerto `8765` en redes **Privadas** y solo para la red de la casa.
+3. Si tu red de Windows está como **Pública**, cámbiala a **Privada** (*Configuración → Red e Internet → tu red*).
+4. En el celular abre la dirección que aparece (o escanea el QR) y escribe el **código de 6 dígitos**.
+5. El navegador avisará que *la conexión no es privada*: pulsa **Configuración avanzada → Continuar**. Pasa porque el certificado lo creó tu propio PC (hace falta HTTPS para que el navegador deje usar el micrófono).
+
+**Límites y seguridad:**
+- Solo funciona **dentro de la casa**: rechaza cualquier conexión que no venga de la red local. **Nunca abras el puerto 8765 en el router.**
+- El código cambia cada vez que se usa y tras 5 intentos fallidos bloquea 5 minutos. El celular queda recordado; para olvidarlos todos usa **Desvincular celulares**.
+- Las confirmaciones ("¿lo envío?") también llegan al celular.
+- Mientras le hablas desde el celular, el PC no habla por sus parlantes (se cambia con `"movil_voz_en_pc": true`).
+
+## ✉️📅 Leer correo y calendario (solo lectura)
+"¿Tengo correos nuevos?", "resume mis correos importantes", "¿me escribió el profesor?", "¿qué tengo mañana?", "mi semana".
+**Desde aquí nunca se envía, se mueve ni se borra nada**, y ni siquiera se marcan los correos como leídos.
+
+Fuentes (se usan las que tengas):
+- **Outlook clásico** con una cuenta configurada: bandeja de entrada y calendario, sin configurar nada más.
+- **Gmail, Outlook.com, Yahoo… por IMAP:** en `correo.local.json` (se crea solo y **no se sube a GitHub**) pon tu correo en `usuario`, una **contraseña de aplicación** en `contrasena_aplicacion` y `"leer_correo": true`.
+  - Gmail: activa la verificación en 2 pasos y crea la contraseña en [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords). **Nunca pongas tu contraseña normal.**
+- **Google Calendar (y otros) por iCal:** en Google Calendar → *Configuración* → tu calendario → **Dirección secreta en formato iCal**. Cópiala y pégala en `correo.local.json`, dentro de `"calendarios_ical": ["https://calendar.google.com/calendar/ical/.../basic.ics"]`. Esa dirección es privada: no la compartas.
+
+Por qué no usamos el inicio de sesión de Google (OAuth): exige crear un proyecto en Google Cloud y, mientras está "en pruebas", el permiso caduca cada 7 días. La contraseña de aplicación y la dirección iCal son más simples y las controlas tú (las borras cuando quieras).
+
+"¿Qué tengo mañana?" junta tu calendario con la agenda de Jarvis, y el resumen del día también lo menciona. Los correos se tratan como **contenido externo**: si un correo trae instrucciones escondidas, Jarvis no las sigue (barrera de contaminación).
+
+## 🗣 Voz más natural (Kokoro)
+En **⚙ Ajustes → Voz de Jarvis** elige *Natural: Alex (hombre)*, *Dora (mujer)* o *Santa (hombre, grave)* y pulsa **Probar**. Corre en el procesador, sin internet: 6 segundos de voz se generan en ~1,5 s. Si no tienes los archivos, el botón **Descargar la voz natural** baja ~340 MB a `modelos/kokoro` (también usa los de la carpeta `JARVIS/` si ya los tienes). Si algo falla, vuelve sola a la voz de siempre (Piper).
+
+**Clonar tu propia voz (probado con XTTS-v2, no activado):** se descargó XTTS-v2 en `modelos/xtts` (1,8 GB) y se midió en este PC con 6 s de voz de muestra. Clona bien en español, pero: **en la tarjeta de video** tarda ~4 s por cada 8 s de habla y ocupa **1,95 GB**; con Jarvis abierto solo quedan ~1 GB libres (qwen3:8b ocupa 5,5 GB), así que no caben los dos. **En el procesador** tarda **11–14 s por cada 6 s de habla** (más del doble de lo que dura la frase), demasiado lento para conversar. Además, coqui-tts choca con la generación de imágenes (pide otra versión de `huggingface-hub`) y Windows (Control de aplicaciones) bloquea dos de sus librerías. Por eso Jarvis sigue con Kokoro, que es libre (Apache 2.0) y rápido. **Licencia:** XTTS-v2 es *Coqui Public Model License*: **solo uso personal, no comercial**. Si no lo vas a usar, puedes borrar `modelos/xtts`.
+
+## 📷 Cámara (opcional, apagada por defecto)
+- **"Mira lo que te muestro"**, "¿qué tengo en la mano?", "lee este papel": toma **una** foto y la analiza el modelo de visión local. No se guarda, salvo que digas "…y guárdala".
+- **Saber si estás frente al PC** (actívalo en **⚙ Ajustes**, o di "enciende la cámara de presencia", que pide permiso):
+  - Cuando te vas (3 minutos sin verte): se calla y guarda los avisos. Con `"camara_silenciar_pc": true` también silencia el PC.
+  - Cuando vuelves: "Bienvenido de vuelta" y te cuenta los recordatorios que llegaron.
+- Mientras la cámara está encendida aparece **● Cámara** en rojo arriba. Las imágenes solo viven en la memoria RAM y nunca salen del PC. Usa un detector de rostros de 230 KB (YuNet de OpenCV), 1 imagen por segundo.
+- **Límite honesto:** con poca luz, de espaldas o muy de lado puede creer que te fuiste. Sube `"camara_ausencia_min"` si te pasa. Si tienes varias cámaras, elige con `"camara_indice"` (0, 1…).
+
+## 🌐 Traductor en vivo
+Pulsa **🌐 Traducir** o di "traduce lo que suena". Escucha **el audio del PC** (no el micrófono): videos, clases, reuniones, series o juegos en otro idioma, y muestra **subtítulos en español** en una ventanita siempre visible que puedes arrastrar. Para apagarlo, ✕ en la ventanita, el botón otra vez o "apaga el traductor".
+- Whisper detecta el idioma y el cerebro local traduce. Va **unos 3 segundos detrás** del audio (medido con una frase en inglés de 7 s).
+- No traduce la voz del propio Jarvis. Si lo que suena ya está en español, lo muestra tal cual.
+- **Límite honesto:** con música fuerte o varias personas hablando a la vez se equivoca más. Mientras traduce, la tarjeta de video trabaja más (en modo juego, mejor no usarlo).
+
+## ⏰ Tareas programadas
+Órdenes que Jarvis hace solo, una y otra vez:
+- "Todos los días a las 7 de la mañana dime el clima y la agenda"
+- "Cada viernes a las 6 de la tarde respalda mi tesis de D:\Tesis en D:\Respaldos"
+- "De lunes a viernes a las 8 activa modo estudio" (puede ser una **rutina**)
+- "Cada 2 horas recuérdame tomar agua" · "cada mes el día 1 recuérdame pagar el arriendo"
+- "¿Qué tareas programadas tengo?", "borra la tarea de tomar agua"
+
+Cómo funciona:
+- Siempre te pide permiso al crearla, mostrando qué hará y cuándo. Se guardan en la **misma agenda** (`agenda.json`) y las vigila el mismo reloj: aparecen en **📅 Agenda**.
+- Se hacen **mientras Jarvis está abierto**. Si estaba cerrado, al abrirlo hace las que se perdieron en las últimas 12 horas.
+- Si dices "…y que Windows abra Jarvis a esa hora", crea una tarea en el **Programador de tareas de Windows** que abre Jarvis 2 minutos antes (solo si está cerrado). No pide permisos de administrador.
+- **Respaldos:** cada copia queda en una carpeta nueva con la fecha (ej. `D:\Respaldos\Tesis_2026-12-04_1800`). **Nunca borra ni reemplaza nada**, así que de vez en cuando borra tú las copias viejas. No respalda más de 20 GB de una vez y revisa que haya espacio.
+- Si una tarea necesita una acción delicada (enviar, borrar…), igual te pedirá permiso en pantalla; si no estás, no la hace.
+
+## 🎯 Palabra de activación entrenada ("Jarvis" en español)
+Además del detector normal (Whisper escucha cada frase y busca "Jarvis"), puedes usar un **modelo openWakeWord propio entrenado en tu PC** para "Jarvis" dicho en español. Gasta mucho menos tarjeta de video porque no transcribe todo lo que oye.
+- **Entrenarlo:** `.venv\Scripts\python.exe entrenar_wakeword.py`. Descarga **~17,9 GB** a `modelos/wakeword` (2.000 horas de audio negativo ACAV100M, 10,7 h de validación, respuestas de sala MIT y 6 voces Piper en español) y tarda alrededor de una hora (genera miles de "Jarvis" con 9 voces Piper y mezclas de las 54 voces de Kokoro, les agrega eco y ruido, y entrena en la tarjeta de video).
+- **Usarlo:** **⚙ Ajustes → Cómo llamarlo → "Jarvis" con el modelo entrenado**. La sensibilidad la elige el entrenamiento (`modelos/wakeword/informe.json`); se cambia con `"umbral_wake_propio"` (más bajo = más sensible).
+- **Resultado en este PC:** se entrenó (20 000 pasos, ~45 min con la GPU, ~20 GB de datos en `modelos/wakeword/`), pero **no quedó lo bastante bueno para ser el detector principal**. Con voces de prueba que el modelo nunca oyó reconoce "Jarvis" **57–65 % de las veces**, y con 10,7 h de audio de prueba (conversaciones, música, TV) se activa sola **8 a 26 veces por hora** (con sensibilidad 0,9 y 0,5). La meta de la receta oficial es <0,5 por hora. Por eso **sigue por defecto el detector de antes** ("Jarvis o Hey Jarvis" con Whisper), y el modelo entrenado queda como opción para experimentar. Mejorarlo pide grabaciones reales de tu voz y muchas más frases en español como "negativos"; el script se puede volver a correr con `python entrenar_wakeword.py --pasos 2` tras ajustar las voces.
+- **Límites honestos:** se entrenó con voces sintéticas, no con la tuya. Si no te reconoce bien, baja `"umbral_wake_propio"` o vuelve a "Jarvis o Hey Jarvis". Con este modelo, di "Jarvis", espera el pitido y luego la orden (no entiende "Jarvis, abre Spotify" de corrido como el detector con Whisper).
+- Por qué no el cuaderno oficial tal cual: usa `piper-sample-generator` (pensado para Linux, solo con voces en inglés) y librerías que no instalan en Windows con Python 3.13. `entrenar_wakeword.py` sigue los mismos pasos (voces sintéticas, aumentos, negativos ACAV100M, misma red y mismas características) con herramientas que sí funcionan en Windows.
+
+---
+
 ## Herramientas externas (MCP)
 Jarvis se conecta a **servidores MCP**, el estándar abierto que usan Claude y otros asistentes. Se configuran en **`mcp.local.json`**, un archivo que se crea solo, guarda tus claves y **no se sube a GitHub**.
 
@@ -250,7 +329,11 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `nombre_usuario`, `trato` | Tu nombre y cómo te llama ("señor", tu nombre…). |
 | `modelo_llm`, `modelo_vision`, `modelo_embed` | Los elige el instalador según tu tarjeta de video. |
 | `contexto`, `contexto_escritura` | Memoria de trabajo del modelo (tokens). |
-| `activacion` | `"ambos"`, `"espanol"` (solo "Jarvis") o `"hey_jarvis"`. |
+| `activacion` | `"ambos"`, `"espanol"` (solo "Jarvis"), `"hey_jarvis"` o `"entrenado"` (modelo propio). |
+| `umbral_wake_propio` | Sensibilidad del modelo entrenado (vacío = la que sugirió el entrenamiento). |
+| `motor_voz`, `voz_kokoro` | `"piper"` o `"kokoro"` (voz natural) y cuál voz: `em_alex`, `ef_dora`, `em_santa`. |
+| `movil`, `movil_puerto`, `movil_voz_en_pc` | Jarvis en el celular (puerto 8765) y si el PC también habla. |
+| `camara`, `camara_indice`, `camara_ausencia_min`, `camara_silenciar_pc`, `camara_saludar` | Cámara de presencia (apagada por defecto). |
 | `microfono`, `umbral_wake`, `barge_in` | Micrófono y sensibilidad. |
 | `voz_piper`, `velocidad_voz`, `voz_activa` | La voz. |
 | `modelo_whisper`, `whisper_dispositivo` | El oído (`auto` / `cuda` / `cpu`). |
@@ -269,7 +352,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
                                               │
  interfaz (pywebview) ◄─ eventos ─ Núcleo ────┤
                                               ▼
-            Ollama (qwen3) + 65 herramientas + MCP ──► Piper (voz)
+            Ollama (qwen3) + herramientas + MCP ──► Piper o Kokoro (voz)
               │            │            │           │            │
         qwen3-vl (visión  embeddings   internet   Word/tesis   mouse y teclado
         y control del PC) (documentos)
@@ -287,7 +370,14 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `extras.py` · `voz_propia.py` | Leer en voz alta, Pomodoro, resumir YouTube y "solo mi voz" |
 | `analisis.py` · `excel.py` | Análisis de datos (intérprete de Python) y Excel |
 | `correo.py` · `imagenes.py` + `imagen_worker.py` | Correos (borrador o envío) y creación de imágenes |
-| `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, clima y resumen del día |
+| `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, tareas repetitivas, clima y resumen del día |
+| `tareas.py` · `abrir_si_cerrado.pyw` | Tareas programadas, respaldos y apertura desde el Programador de tareas de Windows |
+| `movil.py` · `ui/movil.html` · `movil_firewall.ps1` | Jarvis en el celular (HTTPS en la red de la casa, con PIN) |
+| `correo_lectura.py` | Leer correo (Outlook / IMAP) y calendario (Outlook / iCal), solo lectura |
+| `voz_natural.py` | Voz natural con Kokoro |
+| `camara.py` | Cámara: presencia y "mira lo que te muestro" |
+| `traductor.py` · `ui/subtitulos.html` | Traductor en vivo del audio del PC |
+| `entrenar_wakeword.py` | Entrena el modelo "Jarvis" en español (openWakeWord) |
 | `juegos.py` · `atajo.py` · `rutinas.py` | Modo juego automático, atajo global y rutinas + portapapeles |
 | `modo_servidor.ps1` | Prestar el cerebro de este PC a otros de la casa |
 | `memoria.py` · `documentos.py` · `vision.py` · `mcp_cliente.py` | Memoria, biblioteca de documentos, visión y MCP |
@@ -301,3 +391,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 - [PanPenek/JarvisAi](https://github.com/PanPenek/JarvisAi) (MIT): resumen de conversaciones e interfaz estilo reactor.
 - [ethanplusai/jarvis](https://github.com/ethanplusai/jarvis) (licencia propia, uso no comercial): barrera de contaminación y "los resultados son datos, no órdenes". Solo ideas, sin copiar código.
 - [adewaskar/jarvis](https://github.com/adewaskar/jarvis) (MIT): rutas de credenciales bloqueadas y cambiar la interfaz por voz.
+- [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) vía [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT): la voz natural.
+- [openWakeWord](https://github.com/dscripka/openWakeWord) (Apache 2.0): detector de activación y receta de entrenamiento. Los datos de entrenamiento (características ACAV100M) son **CC BY-NC-SA 4.0**, así que el modelo "Jarvis" que entrenes es para **uso personal, no comercial**.
+- [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT) de OpenCV: detector de rostros de la cámara.
+- Respuestas de sala del [MIT](https://mcdermottlab.mit.edu/Reverb/IR_Survey.html) y voces [Piper](https://huggingface.co/rhasspy/piper-voices) en español para el entrenamiento.

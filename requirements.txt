@@ -34,9 +34,19 @@ pyperclip==1.11.0
 uiautomation==2.0.29
 youtube-transcript-api==1.2.5
 sherpa-onnx==1.10.46
+# Jarvis en el celular (servidor web HTTPS y QR)
+starlette==1.10.0
+uvicorn==0.55.0
+cryptography==50.0.2
 segno==1.6.6
+# leer calendario por iCal
 icalendar==7.3.2
 recurring-ical-events==3.8.2
+# voz natural
 kokoro-onnx==0.6.1
+# cámara (detector de rostros YuNet)
 opencv-python==5.1.0.95
+# traductor en vivo (audio del PC)
 soundcard==0.4.6
+# entrenar la palabra de activación (además necesita PyTorch, que instala el instalador con NVIDIA)
+onnx==1.23.2
