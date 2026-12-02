@@ -56,6 +56,7 @@ import voz_propia  # que solo obedezca la voz del usuario
 import correo_lectura  # noqa: F401  (leer correo y calendario, solo lectura)
 import camara  # cámara opcional: presencia y "mira lo que te muestro"
 import traductor  # traductor en vivo del audio del PC
+import tareas  # noqa: F401  (tareas programadas y respaldos; usan la agenda)
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -167,7 +168,7 @@ LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "portapapeles_
 ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar", "whatsapp_enviar", "venta_registrar",
                         "venta_pagar", "producto_guardar", "cliente_guardar",
                         "excel_escribir_tabla", "excel_formula", "excel_grafico", "abrir_aplicacion", "cerrar_aplicacion", "abrir_web", "abrir_archivo", "energia",
-                        "aprender_documento", "recordatorio"}
+                        "aprender_documento", "recordatorio", "tarea_programar", "respaldar"}
 
 
 def es_lectura_externa(nombre):
@@ -982,6 +983,8 @@ class Nucleo:
         self.voz.activa = self.voz.activa and bool(CFG.get("voz_activa", True))
 
         # agenda: arranca el vigilante y recupera lo que venció con Jarvis cerrado
+        # (las tareas programadas con acción se ejecutan como si el usuario lo pidiera)
+        agenda.ejecutar_accion = lambda texto: self.entradas.put(("tarea", texto))
         perdidos = agenda.iniciar_vigilante(self.avisar)
         hoy = datetime.now().date().isoformat()
         saludo = f"Todos los sistemas en línea, {self.nombre()}. Estoy a su disposición."
@@ -1140,7 +1143,9 @@ class Nucleo:
                 elif self.modo == "ui" and self.oido is None:
                     self._estado("esperando", "Esperando tu mensaje")
                     tipo, valor = self.entradas.get()
-                    pregunta = valor if tipo == "texto" else None
+                    pregunta = valor if tipo in ("texto", "tarea") else None
+                    if tipo == "tarea":
+                        emitir("sistema", texto=f"⏰ Tarea programada: {valor}")
                 else:
                     self._estado("esperando", "Micrófono silenciado: escríbeme o pulsa Hablar"
                                  if not Oido.activo else ("Di \"Jarvis\"" if self.modo != "ui"
@@ -1157,7 +1162,11 @@ class Nucleo:
                     if tipo == "dictar":              # Ctrl+Alt+D: escribir lo que dice donde esté el cursor
                         self.dictar()
                         continue
-                    if tipo == "texto":
+                    if tipo == "tarea":               # tarea programada que venció: se hace como si la pidiera
+                        emitir("sistema", texto=f"⏰ Tarea programada: {valor}")
+                        print(f"\n[ tarea programada: {valor} ]")
+                        pregunta = valor
+                    elif tipo == "texto":
                         pregunta = valor
                     elif tipo == "voz":
                         pitido()

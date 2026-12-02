@@ -213,35 +213,94 @@ def notificar_windows(titulo, mensaje):
 # =============================================================================
 # vigilante: avisa cuando llega la hora
 # =============================================================================
+def siguiente(repetir, despues):
+    """Próxima vez (> despues) de una tarea repetitiva. repetir = {"tipo": "dias"|"mensual"|"horas"|"minutos",
+    "dias": [0..6], "hora": "HH:MM", "dia_mes": n, "cada": n}."""
+    tipo = repetir.get("tipo")
+    if tipo in ("horas", "minutos"):
+        paso = timedelta(hours=repetir.get("cada", 1)) if tipo == "horas" else timedelta(minutes=max(15, repetir.get("cada", 30)))
+        return (despues + paso).replace(second=0, microsecond=0)
+    h, mi = map(int, repetir.get("hora", "09:00").split(":"))
+    base = despues.replace(hour=h, minute=mi, second=0, microsecond=0)
+    if tipo == "mensual":
+        d = int(repetir.get("dia_mes", 1))
+        for k in range(0, 14):
+            y, mo = base.year + (base.month - 1 + k) // 12, (base.month - 1 + k) % 12 + 1
+            try:
+                c = base.replace(year=y, month=mo, day=d)
+            except ValueError:                   # el 31 en un mes de 30 días: se salta ese mes
+                continue
+            if c > despues:
+                return c
+        return None
+    dias = repetir.get("dias") or list(range(7))
+    for k in range(0, 8):
+        c = base + timedelta(days=k)
+        if c > despues and c.weekday() in dias:
+            return c
+    return None
+
+
+# lo que hace Jarvis cuando vence una tarea con "accion" (jarvis.py lo reemplaza por el núcleo)
+ejecutar_accion = None
+
+
+def _disparar(i, avisar):
+    if i.get("accion") and ejecutar_accion is not None:
+        ejecutar_accion(i["accion"])
+    else:
+        notificar_windows("Jarvis te recuerda", i["texto"])
+        avisar(f"Le recuerdo: {i['texto']}")
+
+
+def _vencer(items, ahora):
+    """Marca los vencidos: los de una vez quedan avisados; los repetitivos pasan a su próxima fecha."""
+    vencidos = []
+    for i in items:
+        if i.get("avisado") or datetime.fromisoformat(i["cuando"]) > ahora:
+            continue
+        vencidos.append(dict(i))
+        if i.get("repetir"):
+            nueva = siguiente(i["repetir"], ahora)
+            if nueva:
+                i["cuando"] = nueva.isoformat(timespec="minutes")
+                i["ultima"] = ahora.isoformat(timespec="minutes")
+                continue
+        i["avisado"] = True
+    return vencidos
+
+
 def iniciar_vigilante(avisar):
-    """Arranca el hilo que avisa. Devuelve los recordatorios que vencieron con Jarvis cerrado."""
+    """Arranca el hilo que avisa. Devuelve los recordatorios que vencieron con Jarvis cerrado.
+    Las tareas repetitivas que se perdieron hace menos de 12 horas se hacen ahora (una vez)."""
     ahora = datetime.now()
     with _lock:
         items = _cargar()
-        perdidos = [i for i in items if not i.get("avisado")
-                    and datetime.fromisoformat(i["cuando"]) < ahora - timedelta(minutes=1)]
-        for i in perdidos:
-            i["avisado"] = True
+        perdidos = [i for i in _vencer(items, ahora - timedelta(minutes=1))]
         if perdidos:
             _guardar(items)
+    ponerse_al_dia = [i for i in perdidos if i.get("repetir")
+                      and datetime.fromisoformat(i["cuando"]) >= ahora - timedelta(hours=12)]
 
     def bucle():
+        for i in ponerse_al_dia:
+            time.sleep(20)                       # que primero termine el saludo de arranque
+            _disparar(i, avisar)
         while True:
             time.sleep(15)
-            ahora = datetime.now()
             with _lock:
                 items = _cargar()
-                vencidos = [i for i in items if not i.get("avisado") and datetime.fromisoformat(i["cuando"]) <= ahora]
-                for i in vencidos:
-                    i["avisado"] = True
+                vencidos = _vencer(items, datetime.now())
                 if vencidos:
                     _guardar(items)
             for i in vencidos:
-                notificar_windows("Jarvis te recuerda", i["texto"])
-                avisar(f"Le recuerdo: {i['texto']}")
+                try:
+                    _disparar(i, avisar)
+                except Exception as e:
+                    print(f"  [agenda] {e}")
 
     threading.Thread(target=bucle, daemon=True, name="agenda").start()
-    return [i["texto"] for i in perdidos]
+    return [i["texto"] for i in perdidos if not i.get("repetir")]
 
 
 # =============================================================================
