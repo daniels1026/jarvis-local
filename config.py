@@ -67,6 +67,13 @@ POR_DEFECTO = {
     "control_pc": True,
     "control_pc_max_pasos": 15,
 
+    # cámara (APAGADA por defecto): saber si estás frente al PC; "mira lo que te muestro" funciona igual
+    "camara": False,
+    "camara_indice": 0,
+    "camara_ausencia_min": 3,      # minutos sin verte para considerar que te fuiste
+    "camara_silenciar_pc": False,  # silenciar el PC cuando te vas (y devolver el sonido al volver)
+    "camara_saludar": True,
+
     # usar Jarvis desde el celular (página web en la red de la casa, con código de emparejamiento)
     "movil": False,
     "movil_puerto": 8765,

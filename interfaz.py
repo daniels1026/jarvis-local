@@ -139,6 +139,16 @@ class Api:
         import movil
         return movil.desvincular_todos()
 
+    # ---- cámara (opcional) ----
+    def camara_activar(self, activo):
+        import camara
+        config.guardar({"camara": bool(activo)})
+        if activo:
+            camara.iniciar(self._nucleo)
+        else:
+            camara.detener()
+        return True
+
     # ---- voz natural (Kokoro) ----
     def voces_info(self):
         import voz_natural

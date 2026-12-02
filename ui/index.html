@@ -171,6 +171,7 @@
       <div class="chip opcional">RAM <b id="ram">--</b>%</div>
       <div class="chip boton" id="chipMem" title="Ver lo que Jarvis recuerda de ti">🧠 Lo que sé de ti <b id="mem">0</b></div>
       <div class="chip boton" id="chipAgenda" title="Ver tus recordatorios y eventos">📅 Agenda <b id="agn">0</b></div>
+      <div class="chip" id="chipCamara" style="display:none; border-color: var(--red); color: var(--red)" title="La cámara está encendida (las imágenes no se guardan)">● Cámara</div>
       <div class="chip" id="chipJuego" style="display:none; border-color: var(--green); color: var(--green)">🎮 Modo juego</div>
       <div class="chip boton" id="chipDocs" title="Abrir la carpeta donde pones tus PDF y documentos para que Jarvis los lea">📁 Mis documentos <b id="docs">0</b></div>
       <div class="chip boton" id="chipMovil" title="Usar Jarvis desde el navegador del celular (red de la casa)">📱 Celular</div>
@@ -269,6 +270,7 @@
       <button class="btn" id="btnDescargarKokoro" type="button" style="display:none; width:100%; margin-bottom:6px"></button>
       <label class="fila"><input id="cfVoz" type="checkbox"> Responder también con voz</label>
       <label class="fila"><input id="cfControl" type="checkbox"> Permitir que controle el mouse y el teclado (siempre pide permiso antes)</label>
+      <label class="fila"><input id="cfCamara" type="checkbox"> Usar la cámara para saber si estoy frente al PC (saluda al volver, se calla al irme; no guarda imágenes)</label>
       <button class="btn" id="btnMiVoz" type="button" style="width:100%; margin: 4px 0 6px">🎙 Que solo obedezca mi voz</button>
       <p class="nota-cfg" id="notaReinicio"></p>
       <div class="acciones">
@@ -550,6 +552,10 @@ window.jarvisEvento = function (ev) {
       $("chipJuego").style.display = ev.activo ? "" : "none";
       $("chipJuego").textContent = ev.activo ? "🎮 Modo juego: " + (ev.juego || "") : "";
       break;
+    case "camara":
+      $("chipCamara").style.display = ev.activa ? "" : "none";
+      $("chipCamara").textContent = ev.foto ? "● Cámara: foto" : (ev.presente === false ? "● Cámara: no estás" : "● Cámara");
+      break;
     case "movil":
       $("chipMovil").style.color = ev.activo ? "var(--green)" : "";
       if (ev.activo && ev.pin && $("veloMovil").classList.contains("visible")) $("movilPin").textContent = ev.pin;
@@ -650,6 +656,7 @@ async function abrirAjustes(primeraVez) {
   $("cfControl").checked = c.control_pc !== false;
   $("cfCiudad").value = c.ciudad || "";
   await pintarVoces(c);
+  $("cfCamara").checked = !!c.camara;
   $("notaReinicio").textContent = "";
   const sel = $("cfMicrofono"); sel.innerHTML = "";
   for (const m of await api().microfonos()) {
@@ -779,6 +786,7 @@ $("btnGuardarAjustes").onclick = async () => {
     Object.assign(cambios, { modo_cliente: false, ollama_url: "http://127.0.0.1:11434" });
   }
   const r = await api().guardar_config(cambios);
+  await api().camara_activar($("cfCamara").checked);
   vozActiva = cambios.voz_activa; $("btnVoz").classList.toggle("apagado", !vozActiva); $("txtVoz").textContent = vozActiva ? "Voz: sí" : "Voz: no";
   $("ondas").style.display = vozActiva ? "" : "none";
   if (r && r.reiniciar) {

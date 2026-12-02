@@ -54,6 +54,7 @@ import whatsapp  # noqa: F401  (WhatsApp)
 import extras  # noqa: F401  (leer en voz alta, Pomodoro, YouTube)
 import voz_propia  # que solo obedezca la voz del usuario
 import correo_lectura  # noqa: F401  (leer correo y calendario, solo lectura)
+import camara  # cámara opcional: presencia y "mira lo que te muestro"
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -160,7 +161,7 @@ MODO ESCRITURA ACTIVO: el usuario está trabajando en un documento largo (tesis,
 
 # Herramientas que traen contenido de afuera (puede contener instrucciones maliciosas escondidas)
 LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "portapapeles_leer", "leer_ventana", "whatsapp_leer", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
-                   "buscar_archivos", "correo_leer", "calendario_ver"}
+                   "buscar_archivos", "correo_leer", "calendario_ver", "mirar_camara"}
 # Acciones que, después de leer contenido externo, necesitan permiso explícito
 ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar", "whatsapp_enviar", "venta_registrar",
                         "venta_pagar", "producto_guardar", "cliente_guardar",
@@ -968,6 +969,11 @@ class Nucleo:
         # modo juego: libera la GPU y deja de escuchar mientras juegas
         import juegos
         juegos.iniciar(self, Oido)
+        # cámara: solo si el usuario la activó (apagada por defecto)
+        camara._nucleo = self
+        suscribir(camara.al_evento)
+        if CFG.get("camara"):
+            camara.iniciar(self)
         emitir("listo", memoria=len(self.memoria.datos), herramientas=len(herramientas.HERRAMIENTAS),
                documentos=len(self.biblioteca.archivos), configurado=bool(CFG.get("configurado")),
                microfono=Oido.activo)
