@@ -120,6 +120,16 @@ def resumen(con_clima=True):
         partes.append(f"Para hoy tiene {len(hoy)} pendiente{'s' if len(hoy) > 1 else ''}: {lista}.")
     else:
         partes.append("No tiene nada agendado para hoy.")
+    try:                                   # calendario conectado (Outlook / Google por iCal), solo lectura
+        import correo_lectura
+        if correo_lectura.outlook_configurado() or correo_lectura._cfg().get("calendarios_ical"):
+            eventos, _ = correo_lectura.leer_eventos(ahora, fin_dia)
+            if eventos:
+                lista = "; ".join(("todo el día" if e["todo_el_dia"] else f"a las {e['inicio']:%H:%M}") + f", {e['titulo']}"
+                                  for e in eventos[:4])
+                partes.append(f"En su calendario: {lista}.")
+    except Exception:
+        pass
     return " ".join(partes)
 
 

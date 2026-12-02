@@ -53,6 +53,7 @@ import ventas  # noqa: F401  (ventas, clientes, facturas)
 import whatsapp  # noqa: F401  (WhatsApp)
 import extras  # noqa: F401  (leer en voz alta, Pomodoro, YouTube)
 import voz_propia  # que solo obedezca la voz del usuario
+import correo_lectura  # noqa: F401  (leer correo y calendario, solo lectura)
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -159,7 +160,7 @@ MODO ESCRITURA ACTIVO: el usuario está trabajando en un documento largo (tesis,
 
 # Herramientas que traen contenido de afuera (puede contener instrucciones maliciosas escondidas)
 LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "portapapeles_leer", "leer_ventana", "whatsapp_leer", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
-                   "buscar_archivos"}
+                   "buscar_archivos", "correo_leer", "calendario_ver"}
 # Acciones que, después de leer contenido externo, necesitan permiso explícito
 ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar", "whatsapp_enviar", "venta_registrar",
                         "venta_pagar", "producto_guardar", "cliente_guardar",

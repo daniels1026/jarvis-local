@@ -31,6 +31,11 @@ EJEMPLO = {
     "usuario": "tu_correo@gmail.com",
     "contrasena_aplicacion": "",
     "nombre_remitente": "",
+    "_ayuda_lectura": "Para que Jarvis LEA tu bandeja (solo lectura) pon leer_correo en true. Para tu calendario, pega en "
+                      "calendarios_ical la 'dirección secreta en formato iCal' de Google Calendar (ver README).",
+    "leer_correo": False,
+    "imap_servidor": "",
+    "calendarios_ical": [],
 }
 _CORREO = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 

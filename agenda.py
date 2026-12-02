@@ -280,10 +280,31 @@ def ver_agenda(periodo="todo"):
               "semana": (datetime.now(), hoy + timedelta(days=7))}
     desde, hasta = rangos.get(_norm(periodo or "todo"), (None, None))
     lista = pendientes(desde, hasta)
-    if not lista:
+    calendario = _calendario(desde, hasta) if desde else ""
+    if not lista and not calendario:
         return {"hoy": "No tiene nada más pendiente para hoy.", "mañana": "No tiene nada agendado para mañana.",
                 "semana": "No tiene nada en los próximos 7 días."}.get(periodo, "La agenda está vacía.")
-    return "\n".join(f"- {describir(c)}: {i['texto']}" for c, i in lista[:25])
+    texto = "\n".join(f"- {describir(c)}: {i['texto']}" for c, i in lista[:25]) or "Agenda de Jarvis: nada."
+    return texto + calendario
+
+
+def _calendario(desde, hasta):
+    """Eventos del calendario conectado (Outlook / Google por iCal, solo lectura), si hay uno."""
+    try:
+        import correo_lectura as C
+        if not (C.outlook_configurado() or C._cfg().get("calendarios_ical")):
+            return ""
+        eventos, avisos = C.leer_eventos(desde, hasta)
+        lineas = [f"- {e['inicio']:%d/%m} (todo el día)" if e["todo_el_dia"] else f"- {describir(e['inicio'])}"
+                  for e in eventos[:25]]
+        lineas = [f"{l}: {e['titulo']}{' (' + e['lugar'] + ')' if e['lugar'] else ''} [{e['fuente']}]"
+                  for l, e in zip(lineas, eventos)]
+        if not lineas and not avisos:
+            return "\nCalendario: sin eventos."
+        return ("\n" + C.AVISO_EXTERNO + "Calendario:\n" + "\n".join(lineas)
+                + ("\nAvisos: " + "; ".join(avisos) if avisos else ""))
+    except Exception as e:
+        return f"\n(No pude leer el calendario: {e})"
 
 
 @herramienta("Borra un recordatorio o evento de la agenda (o todos).",
