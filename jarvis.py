@@ -95,7 +95,8 @@ VELOCIDAD_VOZ  = float(CFG["velocidad_voz"])     # <1 = más rápido, >1 = más 
 MICROFONO      = CFG["microfono"]                # None = el predeterminado de Windows
 NOMBRE_USUARIO = CFG["trato"] or "señor"         # cómo llama JARVIS al usuario
 UMBRAL_WAKE    = float(CFG["umbral_wake"])       # sensibilidad "Hey Jarvis" (más bajo = más sensible)
-ACTIVACION     = CFG["activacion"]               # "espanol" | "hey_jarvis" | "ambos"
+ACTIVACION     = CFG["activacion"]               # "espanol" | "hey_jarvis" | "ambos" | "entrenado"
+WAKE_PROPIO    = os.path.join(BASE, "modelos", "wakeword", "jarvis_es.onnx")   # lo crea entrenar_wakeword.py
 SILENCIO_FIN   = 1.2              # segundos de silencio para dejar de escuchar
 MAX_GRABACION  = 20               # segundos máximos por frase
 SEGUIMIENTO    = 6                # segundos que espera otra pregunta sin decir "Jarvis"
@@ -614,7 +615,17 @@ class Oido:
         list(self.whisper.transcribe(np.zeros(SR, dtype=np.float32), language="es")[0])
         print(f"  Whisper '{MODELO_WHISPER}' listo en {dispositivo}")
         try:
-            self.wake = WakeModel(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+            modelos = ["hey_jarvis"]
+            self.umbrales = {"hey_jarvis": UMBRAL_WAKE}
+            if ACTIVACION == "entrenado":
+                if os.path.exists(WAKE_PROPIO):        # "Jarvis" en español con el modelo entrenado en este PC
+                    modelos.append(WAKE_PROPIO)
+                    self.umbrales["jarvis_es"] = self._umbral_propio()
+                    print(f"  Activación: modelo propio 'Jarvis' (umbral {self.umbrales['jarvis_es']})")
+                else:
+                    print("  [!] No hay modelo entrenado (entrenar_wakeword.py): uso 'Jarvis' con Whisper")
+                    emitir("sistema", texto="Aún no hay un modelo 'Jarvis' entrenado; uso el detector normal.")
+            self.wake = WakeModel(wakeword_models=modelos, inference_framework="onnx")
         except Exception as e:      # modelo dañado o ausente: seguir solo con "Jarvis" en español
             print(f"  [!] 'Hey Jarvis' no disponible ({str(e)[:80]}). Uso solo 'Jarvis' en español.")
             emitir("sistema", texto="'Hey Jarvis' no está disponible; llámame diciendo 'Jarvis'.")
@@ -666,8 +677,9 @@ class Oido:
         self._vaciar()
         if self.wake:
             self.wake.reset()
-        usar_oww = ACTIVACION in ("ambos", "hey_jarvis") and self.wake is not None
-        usar_es = ACTIVACION in ("ambos", "espanol") or self.wake is None
+        propio = "jarvis_es" in getattr(self, "umbrales", {})
+        usar_oww = (ACTIVACION in ("ambos", "hey_jarvis") or propio) and self.wake is not None
+        usar_es = ACTIVACION in ("ambos", "espanol") or self.wake is None or (ACTIVACION == "entrenado" and not propio)
         umbral = self._umbral()
         dur = CHUNK / SR
         frase, silencio = [], 0.0
@@ -679,7 +691,7 @@ class Oido:
                 frase, silencio = [], 0.0
                 continue
             self._nivel_ui(f)
-            if usar_oww and max(self.wake.predict(f).values()) >= UMBRAL_WAKE:
+            if usar_oww and any(p >= self.umbrales.get(m, UMBRAL_WAKE) for m, p in self.wake.predict(f).items()):
                 self.wake.reset()
                 return True
             if not usar_es:
@@ -703,6 +715,16 @@ class Oido:
                     if self.wake:
                         self.wake.reset()
                     return r or True
+
+    @staticmethod
+    def _umbral_propio():
+        if CFG.get("umbral_wake_propio"):
+            return float(CFG["umbral_wake_propio"])
+        try:                                           # el que sugirió el entrenamiento (<= 0,5 falsas por hora)
+            with open(os.path.join(os.path.dirname(WAKE_PROPIO), "informe.json"), encoding="utf-8") as f:
+                return float(json.load(f)["umbral_sugerido"])
+        except Exception:
+            return 0.5
 
     def _umbral(self):
         """Volumen mínimo para considerar que es voz.
