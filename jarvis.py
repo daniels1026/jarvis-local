@@ -46,6 +46,9 @@ import analisis  # noqa: F401  (análisis de datos)
 import excel  # noqa: F401  (Excel)
 import correo  # noqa: F401  (correos)
 import imagenes  # noqa: F401  (crear imágenes)
+import agenda  # agenda y recordatorios en disco
+import clima  # clima y resumen del día
+import rutinas  # rutinas y portapapeles
 from documentos import Biblioteca
 from memoria import Memoria
 
@@ -116,6 +119,9 @@ buscar en internet (buscar_web), calculadora, ejecutar comandos de PowerShell, V
 - Para datos actuales (noticias, precios, clima, resultados, fechas recientes) usa buscar_web y \
 responde con lo que encuentres, mencionando la fuente si es útil.
 - Para cuentas con números no triviales usa la calculadora en vez de calcular de memoria.
+- "Lo que copié", "lo que tengo copiado", "el portapapeles": llama primero a portapapeles_leer; nunca \
+le pidas al usuario que lo pegue.
+- Recordatorios, alarmas, citas y "¿qué tengo hoy/mañana?": usa recordatorio y ver_agenda. Clima: usa clima.
 - Si el usuario pregunta algo que podría estar en sus documentos, usa consultar_documentos.
 - Para comandos de PowerShell, crear archivos y similares, el sistema le pedirá confirmación al usuario; \
 si la rechaza, no insistas.
@@ -146,7 +152,7 @@ MODO ESCRITURA ACTIVO: el usuario está trabajando en un documento largo (tesis,
 - Al escribir texto para su tesis, propón borradores que el usuario pueda revisar; no presentes como hechos afirmaciones que necesitan una fuente."""
 
 # Herramientas que traen contenido de afuera (puede contener instrucciones maliciosas escondidas)
-LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
+LECTURA_EXTERNA = {"buscar_web", "leer_archivo", "excel_resumen", "portapapeles_leer", "ver_pantalla", "word_leer_seccion", "word_revisar_seccion", "analizar_imagen", "consultar_documentos",
                    "buscar_archivos"}
 # Acciones que, después de leer contenido externo, necesitan permiso explícito
 ACCIONES_CON_BARRERA = {"controlar_pc", "word_crear", "correo_enviar",
@@ -175,6 +181,15 @@ def contexto_actual(memoria):
     fecha = f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]} de {ahora.year}"
     texto = (f"\n\nFecha y hora actual: {fecha}, {ahora.strftime('%H:%M')}."
              f"\n\nLo que recuerdas del usuario (memoria permanente):\n{memoria.como_texto()}")
+    try:
+        nombres = rutinas.nombres()
+        if nombres:
+            texto += ("\n\nRutinas del usuario (si dice una de estas frases, usa rutina_ejecutar): "
+                      + ", ".join(nombres))
+    except Exception:
+        pass
+    if CFG.get("ciudad"):
+        texto += f"\nCiudad del usuario: {CFG['ciudad']}."
     if memoria.resumen:
         texto += f"\n\nResumen de conversaciones anteriores:\n{memoria.resumen}"
     return texto
@@ -316,7 +331,7 @@ class Cerebro:
     def _llamar(self, mensajes, al_decir_frase, con_herramientas=True):
         """Una llamada en streaming. Devuelve (texto, tool_calls)."""
         cuerpo = {"model": MODELO_LLM, "messages": mensajes, "stream": True, "think": False,
-                  "keep_alive": "15m", "options": {"num_ctx": herramientas.ctx_actual()}}
+                  "keep_alive": "1m" if herramientas.MODO.get("juego") else "15m", "options": {"num_ctx": herramientas.ctx_actual()}}
         if con_herramientas:
             cuerpo["tools"] = herramientas.esquemas()
         texto, buffer, llamadas = "", "", []
@@ -387,7 +402,11 @@ class Cerebro:
         ya_llamadas = set()          # (herramienta, argumentos) ya ejecutadas en este turno
         termino = False
         contaminado = None           # nombre de la herramienta que trajo contenido externo a este turno
-        for _ in range(self.MAX_RONDAS):
+        ronda = 0
+        herramientas.MODO["rondas_extra"] = 0
+        # las rutinas suben el límite de rondas para poder hacer todos sus pasos
+        while ronda < self.MAX_RONDAS + herramientas.MODO.get("rondas_extra", 0):
+            ronda += 1
             # en un reintento no se habla hasta saber si ahora sí usa la herramienta
             texto, llamadas = self._llamar(base + turno, silencioso if reintento else al_decir_frase)
             if not llamadas and _pseudo().search(texto):
@@ -862,17 +881,60 @@ class Nucleo:
             except Exception as e:
                 print(f"  [!] Sin micrófono: {e}")
                 emitir("sistema", texto=f"No pude abrir el micrófono ({e}). Puedes escribirme.")
+        if self.oido is not None:
+            # atajo global para hablarle desde cualquier programa o juego
+            import atajo
+
+            def al_atajo():
+                self.voz.detener()
+                self.entradas.put(("hablar", None))
+            atajo.iniciar(CFG.get("atajo", "ctrl+alt+j"), al_atajo)
+        # modo juego: libera la GPU y deja de escuchar mientras juegas
+        import juegos
+        juegos.iniciar(self, Oido)
         emitir("listo", memoria=len(self.memoria.datos), herramientas=len(herramientas.HERRAMIENTAS),
                documentos=len(self.biblioteca.archivos), configurado=bool(CFG.get("configurado")),
                microfono=Oido.activo)
         self.voz.activa = self.voz.activa and bool(CFG.get("voz_activa", True))
 
+        # agenda: arranca el vigilante y recupera lo que venció con Jarvis cerrado
+        perdidos = agenda.iniciar_vigilante(self.avisar)
+        hoy = datetime.now().date().isoformat()
         saludo = f"Todos los sistemas en línea, {self.nombre()}. Estoy a su disposición."
+        if CFG.get("resumen_al_iniciar", True) and CFG.get("ultimo_resumen") != hoy:
+            try:
+                saludo = clima.resumen()           # primera vez del día: fecha, clima y agenda
+            except Exception:
+                pass
+            config.guardar({"ultimo_resumen": hoy})
+        if perdidos:
+            saludo += (" Mientras estaba apagado venció " + ("este recordatorio: " if len(perdidos) == 1
+                                                              else "estos recordatorios: ") + "; ".join(perdidos[:5]) + ".")
         print(f"\nJARVIS: {saludo}")
         emitir("jarvis", texto=saludo)
         self.voz.decir(saludo)
 
     # ---------------- un turno de conversación ----------------
+    def _ejecutar_rutina(self, nombre, pasos):
+        """Ejecuta cada paso de la rutina como si el usuario lo hubiera pedido, en orden y en silencio."""
+        print(f"JARVIS: [rutina '{nombre}': {len(pasos)} pasos]")
+        emitir("sistema", texto=f"🔁 Rutina «{nombre}»: {len(pasos)} pasos")
+        self._estado("accion", f"Rutina {nombre}...")
+        hechos = 0
+        for paso in pasos:
+            try:
+                self.cerebro.responder(paso, lambda _f: None)
+                hechos += 1
+            except Exception as e:
+                print(f"\n  [!] paso «{paso}»: {e}")
+        cierre = f"Rutina {nombre} lista." if hechos == len(pasos) else \
+            f"Rutina {nombre}: hice {hechos} de {len(pasos)} pasos."
+        print(f"JARVIS: {cierre}")
+        emitir("jarvis", texto=cierre)
+        self.voz.decir(cierre)
+        self.voz.esperar()
+        return True
+
     def procesar(self, pregunta, por_voz=False):
         """Devuelve False si el usuario pidió apagar a JARVIS."""
         emitir("usuario", texto=pregunta, por_voz=por_voz)
@@ -883,13 +945,23 @@ class Nucleo:
             self.voz.decir(despedida)
             self.voz.esperar()
             return False
+        # ¿es una rutina? ("modo estudio") -> se ejecuta paso a paso, sin depender de que el modelo elija bien
+        rutina = rutinas.detectar(pregunta)
+        if rutina:
+            return self._ejecutar_rutina(*rutina)
+        # ¿habla de lo que copió? -> se le pasa el texto copiado al modelo junto con el pedido
+        mensaje = pregunta
+        if rutinas.MENCIONA_COPIADO.search(pregunta):
+            copiado = rutinas.leer_portapapeles()
+            mensaje = (f"{pregunta}\n\n[Texto que el usuario copió al portapapeles:]\n{copiado[:8000]}" if copiado
+                       else f"{pregunta}\n\n[El portapapeles está vacío o no contiene texto.]")
         self._estado("pensando", "Pensando...")
         emitir("jarvis_inicio")
         print("JARVIS: ", end="", flush=True)
         try:
             # en modo escritura las respuestas son largas: se leen en pantalla, no en voz alta
             hablar = (lambda _f: None) if herramientas.MODO["escritura"] else self.voz.decir
-            respuesta = self.cerebro.responder(pregunta, hablar)
+            respuesta = self.cerebro.responder(mensaje, hablar)
             if herramientas.MODO["escritura"] and respuesta.strip():
                 self.voz.decir("Listo, está en pantalla.")
         except Exception as e:

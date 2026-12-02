@@ -17,6 +17,9 @@ POR_DEFECTO = {
     "nombre_usuario": "",          # cómo se llama quien lo usa
     "trato": "señor",              # cómo lo llama JARVIS: "señor", "señora", su nombre, "jefe"...
     "idioma": "es",
+    "ciudad": "",                  # para el clima y el resumen del día (solo su nombre sale a internet)
+    "resumen_al_iniciar": True,    # la primera vez que se abre en el día, saluda con el resumen
+    "ultimo_resumen": "",          # fecha del último resumen automático (lo maneja Jarvis)
 
     # dónde corre el "cerebro" (Ollama): este PC, u otro PC de la casa que hace de servidor
     "ollama_url": "http://127.0.0.1:11434",
@@ -42,6 +45,11 @@ POR_DEFECTO = {
     "activacion": "ambos",         # "espanol" (di "Jarvis") | "hey_jarvis" | "ambos"
     "umbral_wake": 0.65,            # más alto = menos activaciones falsas con música o Discord
     "barge_in": True,
+    "atajo": "ctrl+alt+j",         # atajo global para hablarle desde cualquier programa o juego
+
+    # modo juego: al abrir un juego libera la tarjeta de video y deja de escuchar
+    "modo_juego": True,
+    "juegos_extra": [],            # ejecutables extra a tratar como juego, ej: ["MiJuego.exe"]
 
     # crear imágenes (diffusers): sd-turbo (512 px, rápido, ~2.5 GB) o sdxl-turbo (1024 px, ~7 GB, tarjeta de 12 GB+)
     "modelo_imagen": "stabilityai/sd-turbo",

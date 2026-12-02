@@ -94,7 +94,8 @@ class Api:
         ram = psutil.virtual_memory()
         return {"cpu": psutil.cpu_percent(), "ram": ram.percent,
                 "memoria": len(self._nucleo.memoria.datos) if self._nucleo and hasattr(self._nucleo, "memoria") else 0,
-                "docs": len(self._nucleo.biblioteca.archivos) if self._nucleo and hasattr(self._nucleo, "biblioteca") else 0}
+                "docs": len(self._nucleo.biblioteca.archivos) if self._nucleo and hasattr(self._nucleo, "biblioteca") else 0,
+                "agenda": len(__import__("agenda").pendientes())}
 
     def abrir_ruta(self, ruta):
         """Abre una imagen o gráfico mostrado en el chat (solo de las carpetas de Jarvis)."""
@@ -106,6 +107,10 @@ class Api:
     def abrir_carpeta(self, cual):
         rutas = {"documentos": os.path.join(BASE, "documentos"), "proyecto": BASE}
         os.startfile(rutas.get(cual, BASE))
+
+    def ver_agenda(self):
+        import agenda
+        return [f"{agenda.describir(c)}: {i['texto']}" for c, i in agenda.pendientes()][:40]
 
     def ver_memoria(self):
         if self._nucleo and hasattr(self._nucleo, "memoria"):

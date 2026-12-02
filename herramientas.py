@@ -490,42 +490,7 @@ def energia(accion, minutos=1):
     return "Acción no reconocida."
 
 
-# =============================================================================
-# RECORDATORIOS / TEMPORIZADORES
-# =============================================================================
-_RECORDATORIOS = []   # (hora_objetivo, mensaje, timer)
-
-
-@herramienta("Crea un temporizador o recordatorio que JARVIS dirá en voz alta cuando se cumpla el tiempo.",
-             minutos=("number", "Dentro de cuántos minutos avisar (puede ser decimal, ej. 0.5)", True),
-             mensaje=("string", "Qué recordar", True))
-def recordatorio(minutos, mensaje):
-    seg = max(1, float(minutos) * 60)
-    objetivo = datetime.fromtimestamp(time.time() + seg)
-
-    def disparar():
-        _avisar(f"Señor, le recuerdo: {mensaje}")
-        _RECORDATORIOS[:] = [r for r in _RECORDATORIOS if r[2] is not t]
-
-    t = threading.Timer(seg, disparar)
-    t.daemon = True
-    t.start()
-    _RECORDATORIOS.append((objetivo, mensaje, t))
-    return f"Recordatorio creado para las {objetivo.strftime('%H:%M')}: {mensaje}."
-
-
-@herramienta("Lista o cancela los recordatorios pendientes.",
-             accion=("string", "Acción", True, ["listar", "cancelar_todos"]))
-def ver_recordatorios(accion):
-    if accion == "cancelar_todos":
-        for _, _, t in _RECORDATORIOS:
-            t.cancel()
-        n = len(_RECORDATORIOS)
-        _RECORDATORIOS.clear()
-        return f"Cancelados {n} recordatorios."
-    if not _RECORDATORIOS:
-        return "No hay recordatorios pendientes."
-    return "; ".join(f"{h.strftime('%H:%M')}: {m}" for h, m, _ in _RECORDATORIOS)
+# (los recordatorios y la agenda están en agenda.py: se guardan en disco)
 
 
 # =============================================================================

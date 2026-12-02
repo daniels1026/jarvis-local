@@ -94,7 +94,10 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | Tus documentos | "¿Qué dice mi contrato sobre el arriendo?", "según mis apuntes…" |
 | Archivos y comandos | "Busca mis archivos que se llamen factura", "¿cuál es mi IP?" (te pide permiso) |
 | Sonido y sistema | "Sube el volumen", "pausa la música", "¿cómo está mi PC?", "apaga el PC en 10 minutos" |
-| Recordatorios | "Recuérdame en 20 minutos sacar la ropa" |
+| **Agenda** | "Recuérdame mañana a las 3 de la tarde la reunión", "¿qué tengo hoy?", "borra el recordatorio de…" |
+| **Clima y resumen** | "¿Va a llover hoy?", "¿cómo está el clima en Medellín?", "Buenos días, Jarvis" |
+| **Rutinas** | "Cuando diga *modo estudio*, abre Word, pon el volumen en 30 y busca música lofi", luego solo "modo estudio" |
+| **Portapapeles** | "Resume / traduce / corrige lo que copié", "cópialo para pegarlo" |
 | Memoria | "Me llamo…", "recuerda que…", "¿qué sabes de mí?", "olvida lo de…" |
 | Opiniones | "¿Python o JavaScript?" Elige una y la justifica. |
 
@@ -127,6 +130,29 @@ Jarvis toma una captura de pantalla y el modelo de visión decide la siguiente a
 - Se puede desactivar en AJUSTES.
 
 **Limitación honesta:** con un modelo de visión de 4B la puntería es limitada. Funciona bien en tareas simples, como escribir en un programa o pulsar un botón visible. En tareas largas o con muchos elementos pequeños, puede equivocarse.
+
+---
+
+## 📅 Agenda, ☀️ resumen del día y 🌤️ clima
+- **Los recordatorios no se pierden** aunque cierres Jarvis o apagues el PC: se guardan en `agenda.json`. Cuando llega la hora, avisa **con voz y con una notificación de Windows**. Si Jarvis estaba cerrado, te cuenta al abrirlo lo que venció.
+- **Entiende fechas en español:** "en 20 minutos", "mañana a las 3 de la tarde", "el viernes a las 9", "pasado mañana", "15 de diciembre a las 8", "esta noche", "a mediodía".
+- **📅 Agenda** (arriba en la ventana) muestra tus pendientes.
+- **Clima** gratis y sin claves ([Open-Meteo](https://open-meteo.com)). Pon tu ciudad en **⚙ Ajustes**; solo el nombre de la ciudad sale a internet.
+- **Resumen del día:** la primera vez que abres Jarvis cada día te saluda con la fecha, el clima y tu agenda. Se desactiva con `"resumen_al_iniciar": false`.
+
+## 🎮 Modo juego automático
+Cuando abres un juego (Valorant, LoL, CS2, Fortnite… o cualquiera instalado con Steam, Epic, Riot, Xbox o EA), Jarvis **saca su cerebro de la tarjeta de video y de la RAM** y **deja de escuchar el micrófono**, para no quitarte FPS. Aparece **🎮 Modo juego** arriba. Al cerrar el juego vuelve a la normalidad.
+- Durante el juego puedes hablarle con el atajo (abajo). Después de responder, vuelve a liberar la memoria al minuto.
+- ¿Un juego no se detecta? Agrega su `.exe` en `"juegos_extra"` dentro de `config.json`. Para desactivarlo: `"modo_juego": false`.
+
+## ⌨️ Atajo global: Ctrl+Alt+J
+Desde **cualquier programa o juego**, pulsa **Ctrl+Alt+J** y habla: no hace falta buscar la ventana ni decir "Jarvis". Funciona aunque el micrófono esté en "no" o estés en modo juego. Se cambia en `config.json` (`"atajo"`, ej. `"ctrl+shift+f9"`).
+
+## 🔁 Rutinas
+"**Cuando diga modo estudio**, abre Word, pon el volumen en 30 y busca en YouTube música lofi". Desde ahí basta decir **"modo estudio"** (o "Jarvis, activa modo estudio") y Jarvis hace los pasos uno por uno. Para reemplazar una rutina existente te pide confirmación. Se guardan en `rutinas.json`; para verlas o borrarlas: "¿qué rutinas tengo?", "borra la rutina modo estudio".
+
+## 📋 Portapapeles
+Copia un texto con Ctrl+C y di "**resume lo que copié**", "**tradúcelo al inglés y cópialo**" o "corrige lo que tengo copiado". El resultado queda listo para pegar con Ctrl+V.
 
 ---
 
@@ -220,7 +246,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
                                               │
  interfaz (pywebview) ◄─ eventos ─ Núcleo ────┤
                                               ▼
-            Ollama (qwen3) + 40 herramientas + MCP ──► Piper (voz)
+            Ollama (qwen3) + 49 herramientas + MCP ──► Piper (voz)
               │            │            │           │            │
         qwen3-vl (visión  embeddings   internet   Word/tesis   mouse y teclado
         y control del PC) (documentos)
@@ -236,6 +262,8 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `control_pc.py` | Control del mouse y el teclado guiado por visión |
 | `analisis.py` · `excel.py` | Análisis de datos (intérprete de Python) y Excel |
 | `correo.py` · `imagenes.py` + `imagen_worker.py` | Correos (borrador o envío) y creación de imágenes |
+| `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, clima y resumen del día |
+| `juegos.py` · `atajo.py` · `rutinas.py` | Modo juego automático, atajo global y rutinas + portapapeles |
 | `modo_servidor.ps1` | Prestar el cerebro de este PC a otros de la casa |
 | `memoria.py` · `documentos.py` · `vision.py` · `mcp_cliente.py` | Memoria, biblioteca de documentos, visión y MCP |
 | `instalar.ps1` / `Instalar.bat` | Instalador |

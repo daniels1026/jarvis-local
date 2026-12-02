@@ -43,3 +43,8 @@ bitacora_pc.txt
 correo.local.json
 trabajo/
 imagenes/
+
+# datos personales de la agenda y las rutinas
+agenda.json
+agenda.json.tmp
+rutinas.json

@@ -174,6 +174,8 @@ if ($imagenes) {
     if ($vramMB -ge 4000) { & $vpy -m pip install -q torch --index-url https://download.pytorch.org/whl/cu128 }
     else { & $vpy -m pip install -q torch }
     & $vpy -m pip install -q diffusers transformers accelerate
+    # Smart App Control de Windows 11 bloquea versiones muy nuevas de 'regex': usar una conocida
+    & $vpy -m pip install -q "regex==2025.11.3"
     if ($LASTEXITCODE) { Aviso "No se pudo instalar la creación de imágenes; el resto de Jarvis funciona igual." }
     else { Bien "Creación de imágenes instalada (el modelo, ~2,5 GB, se descarga la primera vez que la uses)" }
 } else { Aviso "Creación de imágenes no instalada (sin tarjeta NVIDIA de 6 GB). Actívala con: instalar.ps1 -ConImagenes" }
