@@ -76,6 +76,15 @@ class Api:
             self._nucleo.voz.detener()
             self._nucleo.entradas.put(("hablar", None))
 
+    def regenerar(self):
+        if self._nucleo:
+            self._nucleo.voz.detener()
+            self._nucleo.entradas.put(("regenerar", None))
+
+    def reunion(self, activar):
+        import juegos
+        return juegos.reunion(bool(activar))
+
     def detener(self):
         if self._nucleo:
             self._nucleo.voz.detener()

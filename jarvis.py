@@ -57,6 +57,8 @@ import correo_lectura  # noqa: F401  (leer correo y calendario, solo lectura)
 import camara  # cámara opcional: presencia y "mira lo que te muestro"
 import traductor  # traductor en vivo del audio del PC
 import tareas  # noqa: F401  (tareas programadas y respaldos; usan la agenda)
+import notas  # noqa: F401  (notas rápidas por voz)
+import juegos  # noqa: F401  (modo juego y modo reunión)
 import segundo_plano  # encargos largos en segundo plano (investigar y hacer informes)
 from documentos import Biblioteca
 from memoria import Memoria
@@ -519,12 +521,14 @@ class Cerebro:
                 continue
             if m["role"] == "assistant":
                 m = {**m, "content": sin_muletillas(m["content"])}
-            if m["role"] == "user" and MARCA_CONTEXTO in m["content"]:
-                # lo escuchado alrededor vive solo en la RAM: al historial (disco) va solo la pregunta
-                m = {**m, "content": m["content"].split(MARCA_CONTEXTO)[0]}
+            if m["role"] == "user":
+                # lo escuchado alrededor vive solo en la RAM, y la nota de "otra respuesta" es interna:
+                # al historial (disco) va solo la pregunta
+                for marca in (MARCA_CONTEXTO, MARCA_REGENERAR):
+                    m = {**m, "content": m["content"].split(marca)[0]}
             guardar.append(m)
         salieron = self.memoria.agregar_mensajes(guardar)
-        threading.Thread(target=self.extraer_datos, args=(pregunta.split(MARCA_CONTEXTO)[0],), daemon=True).start()
+        threading.Thread(target=self.extraer_datos, args=(pregunta.split(MARCA_CONTEXTO)[0].split(MARCA_REGENERAR)[0],), daemon=True).start()
         if salieron:
             threading.Thread(target=self.resumir, args=(salieron,), daemon=True).start()
         return sin_muletillas(" ".join(dicho))
@@ -851,6 +855,7 @@ class Oido:
 
 
 MARCA_CONTEXTO = "\n\n[Conversación que se escuchó cerca "
+MARCA_REGENERAR = "\n\n[El usuario pidió OTRA respuesta"
 _REFIERE_CONTEXTO = re.compile(
     r"\b(qu[eé] (opinas|piensas|dices|crees|me dices)|tu opini[oó]n|qui[eé]n tiene (la )?raz[oó]n|tiene(s|n)? raz[oó]n|"
     r"es (cierto|verdad)|eso es (cierto|verdad)|de qu[eé] (habl|est[aá]b)|lo que (dij|dec|habl|est[aá]b|acab)|"
@@ -877,6 +882,13 @@ def _texto_dictado(t):
     ]
     for patron, rep in reemplazos:
         t = re.sub(patron, rep, t, flags=re.I)
+    # limpieza (idea de akshayaggarwal99/jarvis-ai-assistant): muletillas y palabras repetidas
+    t = re.sub(r"(?i),?\s*\b(e+h+|e+m+|m{2,}|a+h+|eh+m+)\b[,.…]*", " ", t)                  # "eh", "emm", "mmm"
+    t = re.sub(r"(?i)\b(este|o sea|bueno|pues)(\s*(,|\.\.\.|…))+\s*", "", t)               # "este, …", "o sea…"
+    t = re.sub(r"(?i)\b(\w+)(\s+\1\b)+", r"\1", t)                                        # "el el", "que que"
+    t = re.sub(r"\s+([,.;:?!])", r"\1", re.sub(r"[ \t]{2,}", " ", t)).strip(" ,")
+    if t and t[0].islower() and CFG.get("dictado_limpio", True):
+        t = t[0].upper() + t[1:]
     t = t.strip(" ")
     return t if t.endswith("\n") else t + " "
 
@@ -1146,9 +1158,25 @@ class Nucleo:
         self.voz.esperar()
         return True
 
-    def procesar(self, pregunta, por_voz=False):
+    def regenerar(self):
+        """Botón ↻: borra la última respuesta del historial y responde de nuevo la misma pregunta, distinto."""
+        h = self.memoria.historial
+        i = max((k for k, m in enumerate(h) if m.get("role") == "user"), default=None)
+        if i is None:
+            emitir("sistema", texto="No hay ninguna respuesta para repetir.")
+            return True
+        pregunta = h[i]["content"]
+        anterior = " ".join(m.get("content") or "" for m in h[i + 1:] if m.get("role") == "assistant").strip()
+        self.memoria.historial = h[:i]
+        self.memoria.guardar()
+        emitir("sistema", texto="↻ Otra respuesta para: " + pregunta[:80])
+        return self.procesar(pregunta + MARCA_REGENERAR + ": dale una respuesta distinta y mejor que la anterior, "
+                             f"que no le sirvió: «{anterior[:400]}»]", mostrar=False)
+
+    def procesar(self, pregunta, por_voz=False, mostrar=True):
         """Devuelve False si el usuario pidió apagar a JARVIS."""
-        emitir("usuario", texto=pregunta, por_voz=por_voz)
+        if mostrar:
+            emitir("usuario", texto=pregunta, por_voz=por_voz)
         if any(f in pregunta.lower() for f in FRASES_SALIDA):
             despedida = f"Hasta pronto, {self.nombre()}. Desconectando sistemas."
             print(f"JARVIS: {despedida}")
@@ -1241,6 +1269,9 @@ class Nucleo:
                 elif self.modo == "ui" and self.oido is None:
                     self._estado("esperando", "Esperando tu mensaje")
                     tipo, valor = self.entradas.get()
+                    if tipo == "regenerar":
+                        self.regenerar()
+                        continue
                     pregunta = valor if tipo in ("texto", "tarea") else None
                     if tipo == "tarea":
                         emitir("sistema", texto=f"⏰ Tarea programada: {valor}")
@@ -1256,6 +1287,9 @@ class Nucleo:
                     elif isinstance(r, str):          # "Jarvis, abre Spotify": la orden ya vino
                         tipo, valor = "voz", r
                     if tipo == "refrescar":           # cambió el micrófono: solo actualizar el estado
+                        continue
+                    if tipo == "regenerar":           # botón ↻ en el chat
+                        self.regenerar()
                         continue
                     if tipo == "dictar":              # Ctrl+Alt+D: escribir lo que dice donde esté el cursor
                         self.dictar()

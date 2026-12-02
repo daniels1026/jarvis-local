@@ -88,6 +88,9 @@
   .fuentes { display: block; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
   .fuentes a { color: var(--cyan); cursor: pointer; text-decoration: none; }
   .fuentes a:hover { text-decoration: underline; }
+  .regen { display: block; margin-top: 6px; background: none; border: 1px solid var(--line); color: var(--muted);
+           border-radius: 6px; font-size: 11px; padding: 2px 8px; cursor: pointer; }
+  .regen:hover { color: var(--cyan); border-color: var(--line-strong); }
   .nota a.enlace { color: var(--cyan); cursor: pointer; text-decoration: underline; }
   .nota { align-self: center; font-size: 13px; color: var(--muted); text-align: center; padding: 2px 8px; }
   .nota.aviso { color: var(--amber); }
@@ -179,6 +182,7 @@
       <div class="chip" id="chipJuego" style="display:none; border-color: var(--green); color: var(--green)">🎮 Modo juego</div>
       <div class="chip boton" id="chipDocs" title="Abrir la carpeta donde pones tus PDF y documentos para que Jarvis los lea">📁 Mis documentos <b id="docs">0</b></div>
       <div class="chip boton" id="chipTraductor" title="Subtítulos en español de lo que suena en el PC (videos, reuniones…)">🌐 Traducir</div>
+      <div class="chip boton" id="chipReunion" title="Modo reunión: deja de escuchar y libera la tarjeta de video (clases, llamadas, juegos pesados)">🤫 Reunión</div>
       <div class="chip boton" id="chipMovil" title="Usar Jarvis desde el navegador del celular (red de la casa)">📱 Celular</div>
       <div class="chip boton" id="chipAjustes" title="Tu nombre, micrófono, cómo llamarlo, cerebro…">⚙ Ajustes</div>
       <div class="chip"><b id="reloj">--:--</b></div>
@@ -549,6 +553,13 @@ window.jarvisEvento = function (ev) {
         // la burbuja va al final, después de las herramientas usadas
         chat.appendChild(burbujaActual);
         if (fuentesPendientes.length && burbujaActual.isConnected) ponerFuentes(burbujaActual, fuentesPendientes);
+        if (burbujaActual.isConnected) {    // ↻ solo en la última respuesta
+          document.querySelectorAll(".regen").forEach((b) => b.remove());
+          const r = document.createElement("button"); r.className = "regen"; r.textContent = "↻ otra respuesta";
+          r.title = "No me gustó: responde de nuevo, distinto";
+          r.onclick = () => { r.remove(); api() && api().regenerar(); };
+          burbujaActual.appendChild(r);
+        }
         alFinal();
         burbujaActual = null;
       }
@@ -587,7 +598,9 @@ window.jarvisEvento = function (ev) {
     case "documentos": $("docs").textContent = ev.total; break;
     case "agenda": $("agn").textContent = ev.total; break;
     case "modo_juego":
-      $("chipJuego").style.display = ev.activo ? "" : "none";
+      enReunion = ev.activo && ev.juego === "reunión";
+      $("chipReunion").style.color = enReunion ? "var(--green)" : "";
+      $("chipJuego").style.display = ev.activo && !enReunion ? "" : "none";
       $("chipJuego").textContent = ev.activo ? "🎮 Modo juego: " + (ev.juego || "") : "";
       break;
     case "traductor": traductorActivo = !!ev.activo; $("chipTraductor").style.color = ev.activo ? "var(--green)" : ""; break;
@@ -679,7 +692,9 @@ $("chipMem").onclick = async () => {
   for (const d of datos) { const li = document.createElement("li"); li.textContent = d; ul.appendChild(li); }
   $("veloMemoria").classList.add("visible");
 };
-$("btnCerrarMem").onclick = () => $("veloMemoria").classList.remove("visible");
+let enReunion = false;
+$("chipReunion").onclick = async () => { if (api()) nota("🤫 " + await api().reunion(!enReunion), "aviso"); };
+$("btnCerrarMem").onclick =() => $("veloMemoria").classList.remove("visible");
 
 // ---------- ajustes / asistente de primer arranque ----------
 async function abrirAjustes(primeraVez) {

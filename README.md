@@ -93,6 +93,9 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | **Crear imágenes** | "Crea una imagen de un logo minimalista de un búho" |
 | Tus documentos | "¿Qué dice mi contrato sobre el arriendo?", "según mis apuntes…" (con 📎 fuentes: archivo y página o sección) |
 | **Encargos en segundo plano** | "Investiga sobre IA en la educación y hazme un informe": lo hace por detrás y avisa al terminar |
+| **Notas rápidas** | "Anota que el carro necesita cambio de aceite", "¿qué anoté sobre la tesis?", "borra la nota del aceite" |
+| **Modo reunión** | Botón 🤫 o "activa el modo reunión": deja de escuchar y libera la tarjeta de video (clases, llamadas) |
+| **Otra respuesta** | Botón **↻ otra respuesta** bajo la última respuesta si no te sirvió |
 | **Contexto de la conversación** | Después de una discusión: "Jarvis, ¿quién tiene la razón?", "¿tú qué opinas?", "resume eso" |
 | Archivos y comandos | "Busca mis archivos que se llamen factura", "¿cuál es mi IP?" (te pide permiso) |
 | Sonido y sistema | "Sube el volumen", "pausa la música", "¿cómo está mi PC?", "apaga el PC en 10 minutos" |
@@ -162,6 +165,7 @@ Jarvis **lee la lista real de botones, casillas y menús de la ventana** con *UI
 **Limitación honesta:** el modelo de visión es pequeño (4B). En tareas largas puede equivocarse, así que es mejor pedirle pasos concretos.
 
 ## ✍️ Dictado en cualquier programa: Ctrl+Alt+D
+El texto sale limpio: quita muletillas ("eh", "emm", "este,…", "o sea…") y palabras repetidas ("el el"), y empieza en mayúscula. Se apaga con `"dictado_limpio": false`.
 Pon el cursor donde quieras escribir (Word, un chat o un correo), pulsa **Ctrl+Alt+D** y habla: Jarvis escribe lo que dijiste ahí mismo. También funciona diciendo "**Jarvis, dicta**…".
 
 ## 💼 Ventas: catálogo, clientes, deudas y facturas

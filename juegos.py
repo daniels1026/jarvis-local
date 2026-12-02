@@ -73,7 +73,44 @@ def liberar_gpu():
         return 0
 
 
+_reunion = {"activa": False, "mic_antes": True, "nucleo": None, "oido": None}
+
+
+def reunion(activar):
+    """Modo reunión / bajo consumo (idea de isair/jarvis): para clases, llamadas o juegos que no detecta.
+    Deja de escuchar, se calla y libera la tarjeta de video. Se le sigue pudiendo escribir o usar Ctrl+Alt+J."""
+    n, o = _reunion["nucleo"], _reunion["oido"]
+    if n is None:
+        return "El modo reunión no está disponible todavía."
+    if activar and not _reunion["activa"]:
+        _reunion.update(activa=True, mic_antes=o.activo)
+        H.MODO["juego"] = True                  # mismo efecto que el modo juego: modelos fuera de la GPU, encargos en pausa
+        o.activo = False
+        n.voz.detener()
+        threading.Thread(target=liberar_gpu, daemon=True).start()
+        H._emitir("modo_juego", activo=True, juego="reunión")
+        n.entradas.put(("refrescar", None))
+        return "Modo reunión activado: dejé de escuchar y liberé la tarjeta de video. Escríbeme o usa Ctrl+Alt+J."
+    if not activar and _reunion["activa"]:
+        _reunion["activa"] = False
+        H.MODO["juego"] = bool(ESTADO["juego"])
+        o.activo = _reunion["mic_antes"]
+        H._emitir("modo_juego", activo=bool(ESTADO["juego"]), juego=ESTADO["juego"] or "")
+        n.entradas.put(("refrescar", None))
+        threading.Thread(target=n.cerebro.precargar, daemon=True).start()
+        return "Modo reunión desactivado: vuelvo a escucharte."
+    return "El modo reunión ya estaba " + ("activado." if activar else "desactivado.")
+
+
+@H.herramienta("Activa o desactiva el modo reunión / bajo consumo: Jarvis deja de escuchar el micrófono y libera la "
+               "tarjeta de video (para clases, llamadas, reuniones o juegos pesados).",
+               activar=("boolean", "true para activar, false para desactivar", True))
+def modo_reunion(activar=True):
+    return reunion(not (activar is False or str(activar).lower() in ("false", "no", "0")))
+
+
 def iniciar(nucleo, oido_cls):
+    _reunion.update(nucleo=nucleo, oido=oido_cls)
     """Hilo que vigila si hay un juego abierto (cada 10 s)."""
     if not CFG.get("modo_juego", True):
         return
@@ -101,7 +138,7 @@ def iniciar(nucleo, oido_cls):
             elif not juego and ESTADO["juego"]:
                 print(f"\n  [modo juego terminado: {ESTADO['juego']}]")
                 ESTADO["juego"] = None
-                H.MODO["juego"] = False
+                H.MODO["juego"] = _reunion["activa"]
                 oido_cls.activo = mic_antes
                 H._emitir("modo_juego", activo=False)
                 H._emitir("sistema", texto="Modo juego terminado: vuelvo a escucharte.")
