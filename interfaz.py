@@ -235,6 +235,21 @@ class Api:
         import agenda
         return [f"{agenda.describir(c)}: {i['texto']}" for c, i in agenda.pendientes()][:40]
 
+    def ver_diario(self):
+        import diario
+        from datetime import date, timedelta
+        hoy = date.today()
+        salida = []
+        for d, nombre in ((hoy, "Hoy"), (hoy - timedelta(days=1), "Ayer")):
+            ls = diario.lineas(d)
+            if ls:
+                salida += [f"— {nombre} ({d:%d/%m})"] + ls[::-1][:80]
+        return salida
+
+    def borrar_diario(self):
+        import diario
+        return diario.borrar_diario("hoy")
+
     def ver_memoria(self):
         if self._nucleo and hasattr(self._nucleo, "memoria"):
             return [d["texto"] for d in self._nucleo.memoria.datos]

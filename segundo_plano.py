@@ -250,6 +250,8 @@ def _bucle():
             e["estado"], e["paso"] = "listo", ""
             mins = max(1, round((time.time() - e["inicio"]) / 60))
             H._emitir("encargo", id=e["id"], estado="listo", texto=e["titulo"], archivo=e["archivo"])
+            import diario
+            diario.registrar("encargo", f'{e["titulo"]} → {e["archivo"]}')
             H._avisar(f"Terminé el encargo: {e['titulo']}. Usé {e['fuentes']} fuentes y tardé unos {mins} minutos. "
                       f"Está en Documentos, carpeta Jarvis, Informes.")
         except _Cancelado:

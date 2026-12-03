@@ -53,3 +53,6 @@ rutinas.json
 ventas/
 notas.json
 notas.json.tmp
+
+# diario de Jarvis (lo que hiciste cada día)
+diario/

@@ -182,6 +182,7 @@
       <div class="chip" id="chipJuego" style="display:none; border-color: var(--green); color: var(--green)">🎮 Modo juego</div>
       <div class="chip boton" id="chipDocs" title="Abrir la carpeta donde pones tus PDF y documentos para que Jarvis los lea">📁 Mis documentos <b id="docs">0</b></div>
       <div class="chip boton" id="chipTraductor" title="Subtítulos en español de lo que suena en el PC (videos, reuniones…)">🌐 Traducir</div>
+      <div class="chip boton" id="chipDiario" title="Diario: lo que hiciste con Jarvis hoy y ayer">📔 Diario</div>
       <div class="chip boton" id="chipReunion" title="Modo reunión: deja de escuchar y libera la tarjeta de video (clases, llamadas, juegos pesados)">🤫 Reunión</div>
       <div class="chip boton" id="chipMovil" title="Usar Jarvis desde el navegador del celular (red de la casa)">📱 Celular</div>
       <div class="chip boton" id="chipAjustes" title="Tu nombre, micrófono, cómo llamarlo, cerebro…">⚙ Ajustes</div>
@@ -341,7 +342,7 @@
     <div class="modal" style="border-color: var(--cyan); box-shadow: 0 0 40px rgba(51,214,255,.15)">
       <h2 style="color: var(--cyan)">Lo que recuerdo de ti</h2>
       <ul class="lista-memoria" id="listaMemoria"></ul>
-      <div class="acciones"><button class="btn" id="btnCerrarMem">Cerrar</button></div>
+      <div class="acciones"><button class="btn" id="btnBorrarDiario" style="display:none">Borrar hoy</button><button class="btn" id="btnCerrarMem">Cerrar</button></div>
     </div>
   </div>
 
@@ -564,6 +565,14 @@ window.jarvisEvento = function (ev) {
         burbujaActual = null;
       }
       fuentesPendientes = []; break;
+    case "archivo": {
+      // un archivo que Jarvis acaba de crear (revisión, tarjetas, cuaderno): nota con enlace para abrirlo
+      const d = document.createElement("div"); d.className = "nota aviso";
+      d.appendChild(document.createTextNode((ev.titulo || "📄 Listo") + ": "));
+      const a = document.createElement("a"); a.className = "enlace"; a.textContent = ev.texto || "abrir";
+      a.title = ev.archivo; a.onclick = () => api() && api().abrir_ruta(ev.archivo);
+      d.appendChild(a); chat.appendChild(d); alFinal(); break;
+    }
     case "encargo": {
       // encargo en segundo plano: al terminar, nota con el informe (clic = abrir)
       if (ev.estado === "listo") {
@@ -684,6 +693,19 @@ $("chipAgenda").onclick = async () => {
   for (const d of datos) { const li = document.createElement("li"); li.textContent = d; ul.appendChild(li); }
   $("veloMemoria").classList.add("visible");
 };
+$("chipDiario").onclick = async () => {
+  if (!api()) return;
+  const datos = await api().ver_diario(); const ul = $("listaMemoria"); ul.innerHTML = "";
+  document.querySelector("#veloMemoria h2").textContent = "Tu diario con Jarvis";
+  if (!datos.length) { const li = document.createElement("li"); li.textContent = "Todavía no hay nada hoy ni ayer."; ul.appendChild(li); }
+  for (const d of datos) { const li = document.createElement("li"); li.textContent = d; if (d.startsWith("—")) li.style.color = "var(--cyan)"; ul.appendChild(li); }
+  $("btnBorrarDiario").style.display = "";
+  $("veloMemoria").classList.add("visible");
+};
+$("btnBorrarDiario").onclick = async () => {
+  if (!api() || !confirm("¿Borrar el diario de hoy? No se puede deshacer.")) return;
+  nota("📔 " + await api().borrar_diario(), "aviso"); $("veloMemoria").classList.remove("visible");
+};
 $("chipMem").onclick = async () => {
   if (!api()) return;
   const datos = await api().ver_memoria(); const ul = $("listaMemoria"); ul.innerHTML = "";
@@ -694,7 +716,7 @@ $("chipMem").onclick = async () => {
 };
 let enReunion = false;
 $("chipReunion").onclick = async () => { if (api()) nota("🤫 " + await api().reunion(!enReunion), "aviso"); };
-$("btnCerrarMem").onclick =() => $("veloMemoria").classList.remove("visible");
+$("btnCerrarMem").onclick =() => { $("veloMemoria").classList.remove("visible"); $("btnBorrarDiario").style.display = "none"; };
 
 // ---------- ajustes / asistente de primer arranque ----------
 async function abrirAjustes(primeraVez) {

@@ -95,6 +95,8 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | **Encargos en segundo plano** | "Investiga sobre IA en la educación y hazme un informe": lo hace por detrás y avisa al terminar |
 | **Notas rápidas** | "Anota que el carro necesita cambio de aceite", "¿qué anoté sobre la tesis?", "borra la nota del aceite" |
 | **Modo reunión** | Botón 🤫 o "activa el modo reunión": deja de escuchar y libera la tarjeta de video (clases, llamadas) |
+| **Diario** | Botón 📔 o "¿qué hice ayer?", "¿qué te pedí el lunes?", "borra el diario de hoy" |
+| **Zotero** | "Busca en Zotero lo de aprendizaje profundo", "dame la referencia APA de Pérez 2021" |
 | **Otra respuesta** | Botón **↻ otra respuesta** bajo la última respuesta si no te sirvió |
 | **Contexto de la conversación** | Después de una discusión: "Jarvis, ¿quién tiene la razón?", "¿tú qué opinas?", "resume eso" |
 | Archivos y comandos | "Busca mis archivos que se llamen factura", "¿cuál es mi IP?" (te pide permiso) |
@@ -128,6 +130,13 @@ Pulsa **Escritura**. En este modo Jarvis:
 **Regla de oro: nunca inventa referencias.** Solo usa las de tus documentos, las que tú le das o las que encuentra en internet. Si falta un dato (año, páginas), te lo pide. Aun así, **verifica cada cita antes de entregar**.
 
 ---
+
+## 🎓 Tesis y estudio
+- **Revisión de parecido**: *"revisa si mi tesis se parece demasiado a mis fuentes"*. Compara cada párrafo de tu Word con los documentos de tu biblioteca (por significado y por frases de 8+ palabras iguales) y te dice cuáles reescribir o citar, con la fuente. Deja un informe en `Documentos\Jarvis\Revisiones`. Revisa contra **tus** documentos, no contra internet.
+- **Tarjetas para la sustentación**: *"pregúntame como el jurado sobre la metodología"*. Jarvis saca preguntas de tus documentos, te las hace una por una, califica cada respuesta de 1 a 5 y te dice qué faltó. Las tarjetas quedan también en Word (`Documentos\Jarvis\Tarjetas`).
+- **Foto del cuaderno a Word**: *"pasa a Word esta foto del cuaderno"* (con la ruta de la imagen) o *"escanea esta hoja"* (toma la foto con la cámara). La transcribe con el modelo de visión y la guarda en `Documentos\Jarvis\Cuaderno`.
+- **Zotero**: lee tu `zotero.sqlite` en **solo lectura** (copia temporal; no hace falta cerrar Zotero) y arma las referencias en APA, IEEE o Vancouver. Si Zotero guarda los datos en otra carpeta, ponla en `zotero_carpeta`.
+- **Diario**: Jarvis apunta cada día lo que le pediste, lo que aprendió de ti y los encargos terminados (`diario/AAAA-MM-DD.jsonl`, solo en tu PC, con claves y datos sensibles ocultos). Se apaga con `"diario": false`.
 
 ## 📎 Tus documentos, con citas
 Pon PDF, Word, TXT o Markdown en la carpeta **`documentos/`** (botón 📄 o "aprende este documento").
@@ -404,6 +413,9 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, tareas repetitivas, clima y resumen del día |
 | `tareas.py` · `abrir_si_cerrado.pyw` | Tareas programadas, respaldos y apertura desde el Programador de tareas de Windows |
 | `segundo_plano.py` | Encargos largos en segundo plano: investigar y escribir informes con fuentes |
+| `estudio.py` | Revisión de parecido, tarjetas de sustentación y foto del cuaderno a Word |
+| `zotero.py` | Referencias de Zotero (solo lectura) en APA/IEEE/Vancouver |
+| `diario.py` | Diario de Jarvis: lo que hiciste cada día |
 | `movil.py` · `ui/movil.html` · `movil_firewall.ps1` | Jarvis en el celular (HTTPS en la red de la casa, con PIN) |
 | `correo_lectura.py` | Leer correo (Outlook / IMAP) y calendario (Outlook / iCal), solo lectura |
 | `voz_natural.py` | Voz natural con Kokoro |

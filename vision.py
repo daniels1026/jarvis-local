@@ -69,3 +69,26 @@ def ver_imagen(ruta, pregunta):
     if not os.path.exists(ruta):
         return f"No existe la imagen {ruta}."
     return preguntar(Image.open(ruta), pregunta)
+
+
+def transcribir(img):
+    """Pasa a texto una foto de un cuaderno, pizarra o documento, conservando su estructura (en Markdown)."""
+    sistema = ("Transcribes fotos de apuntes escritos a mano o impresos. Copia TODO el texto exactamente como está, "
+               "en su idioma original, sin resumir ni comentar. Usa Markdown sencillo: '# ' para títulos, '- ' para "
+               "viñetas, '1. ' para listas numeradas y **negrita** para lo subrayado o resaltado. Las fórmulas "
+               "escríbelas en texto plano. Si una palabra no se entiende, pon [?]. Responde solo con la transcripción.")
+    img = img.convert("RGB")
+    img.thumbnail((2000, 2000))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=90)
+    cuerpo = {"model": MODELO_VISION, "stream": False, "keep_alive": "2m", "think": False,
+              "options": {"temperature": 0, "num_ctx": 12288, "num_predict": 4096},
+              "messages": [{"role": "system", "content": sistema},
+                           {"role": "user", "content": "Transcribe esta página.",
+                            "images": [base64.b64encode(buf.getvalue()).decode()]}]}
+    r = requests.post(config.ollama("/api/chat"), json=cuerpo, timeout=600)
+    if not r.ok:
+        cuerpo.pop("think")
+        r = requests.post(config.ollama("/api/chat"), json=cuerpo, timeout=600)
+    r.raise_for_status()
+    return r.json()["message"]["content"].strip()

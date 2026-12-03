@@ -58,6 +58,9 @@ import camara  # cámara opcional: presencia y "mira lo que te muestro"
 import traductor  # traductor en vivo del audio del PC
 import tareas  # noqa: F401  (tareas programadas y respaldos; usan la agenda)
 import notas  # noqa: F401  (notas rápidas por voz)
+import diario
+import zotero  # noqa: F401  (referencias de Zotero)
+import estudio  # noqa: F401  (revisión de parecido, tarjetas, cuaderno a Word)
 import juegos  # noqa: F401  (modo juego y modo reunión)
 import segundo_plano  # encargos largos en segundo plano (investigar y hacer informes)
 from documentos import Biblioteca
@@ -562,6 +565,7 @@ class Cerebro:
             for d in datos[:5]:
                 if isinstance(d, str) and 5 < len(d) < 200:
                     res = self.memoria.recordar(d)
+                    diario.registrar("aprendido", d)
                     print(f"\n  🧠 {res}")
                     emitir("memoria", texto=res, total=len(self.memoria.datos))
         except Exception as e:
@@ -998,6 +1002,7 @@ class Nucleo:
         self.memoria = Memoria(max_historial=MEMORIA_TURNOS * 2)
         self.biblioteca = Biblioteca()
         segundo_plano.biblioteca = self.biblioteca
+        estudio.biblioteca = self.biblioteca
         # leer en voz alta: aunque la voz esté apagada, el usuario lo pidió explícitamente
         herramientas._leer_voz = lambda partes: [self.voz.decir(p, forzar=True) for p in partes]
         herramientas.configurar(avisar=self.avisar, memoria=self.memoria,
@@ -1198,6 +1203,8 @@ class Nucleo:
             self.voz.decir(listo)
             self.voz.esperar()
             return True
+        if MARCA_REGENERAR not in pregunta:
+            diario.registrar("pedido", pregunta)
         mensaje = pregunta
         # ¿habla de lo que copió? -> se le pasa el texto copiado al modelo junto con el pedido
         if rutinas.MENCIONA_COPIADO.search(pregunta):
