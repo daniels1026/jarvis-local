@@ -515,6 +515,17 @@ def olvidar(dato):
 # =============================================================================
 # INTERNET  (de tu Jarvis anterior)
 # =============================================================================
+@herramienta("Cambia el volumen de la VOZ DE JARVIS (no el de Windows): 'habla más bajo', 'sube tu volumen', "
+             "'tu voz al 50'. Para el volumen del PC usa volumen.",
+             nivel=("integer", "Nuevo volumen de 0 a 150 (100 = normal)", True))
+def volumen_jarvis(nivel):
+    import config as _config
+    nivel = max(0, min(150, int(nivel)))
+    _config.guardar({"volumen_voz": nivel})
+    _emitir("volumen_voz", nivel=nivel)
+    return f"Listo, mi voz quedó al {nivel} %."
+
+
 @herramienta("Busca información actual en internet (noticias, precios, clima, resultados deportivos, "
              "datos que no conoces o que pueden haber cambiado). Devuelve resúmenes de varias páginas.",
              consulta=("string", "Qué buscar, con palabras clave concretas", True),

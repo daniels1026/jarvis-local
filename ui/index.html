@@ -175,7 +175,9 @@
     <div class="marca"><h1>J.A.R.V.I.S.</h1><span>Sistema local</span></div>
     <div class="hud">
       <div class="chip opcional">CPU <b id="cpu">--</b>%</div>
+      <div class="chip opcional" id="chipGpu" title="Tarjeta de video (NVIDIA)">GPU <b id="gpu">--</b>%</div>
       <div class="chip opcional">RAM <b id="ram">--</b>%</div>
+      <div class="chip" id="chipVol" title="Volumen de la voz de Jarvis (no cambia el de Windows)">🔊 <input type="range" id="volVoz" min="0" max="150" step="5" value="100" style="width:80px;vertical-align:middle;accent-color:var(--cyan)"> <b id="volTxt">100</b>%</div>
       <div class="chip boton" id="chipMem" title="Ver lo que Jarvis recuerda de ti">🧠 Lo que sé de ti <b id="mem">0</b></div>
       <div class="chip boton" id="chipAgenda" title="Ver tus recordatorios y eventos">📅 Agenda <b id="agn">0</b></div>
       <div class="chip" id="chipCamara" style="display:none; border-color: var(--red); color: var(--red)" title="La cámara está encendida (las imágenes no se guardan)">● Cámara</div>
@@ -565,6 +567,7 @@ window.jarvisEvento = function (ev) {
         burbujaActual = null;
       }
       fuentesPendientes = []; break;
+    case "volumen_voz": $("volVoz").value = ev.nivel; $("volTxt").textContent = ev.nivel; break;
     case "vigilancia": nota("👁 Vigilando: " + ev.texto, "aviso"); break;
     case "archivo": {
       // un archivo que Jarvis acaba de crear (revisión, tarjetas, cuaderno): nota con enlace para abrirlo
@@ -910,12 +913,19 @@ function reloj() { const d = new Date(); $("reloj").textContent = d.toLocaleTime
 async function refrescarStats() {
   if (!api()) return;
   try { const s = await api().stats(); $("cpu").textContent = Math.round(s.cpu); $("ram").textContent = Math.round(s.ram);
+        if (s.gpu === null || s.gpu === undefined) $("chipGpu").style.display = "none";
+        else { $("gpu").textContent = Math.round(s.gpu); $("chipGpu").title = "Tarjeta de video: " + s.gpu_info; }
         $("mem").textContent = s.memoria; $("docs").textContent = s.docs; $("agn").textContent = s.agenda || 0; } catch (e) {}
 }
 setInterval(reloj, 1000); reloj();
 setInterval(refrescarStats, 2500);
 
-window.addEventListener("pywebviewready", () => { api().listo(); refrescarStats(); });
+window.addEventListener("pywebviewready", async () => {
+  api().listo(); refrescarStats();
+  try { const v = await api().volumen_voz(); $("volVoz").value = v; $("volTxt").textContent = v; } catch (e) {}
+});
+$("volVoz").oninput = () => { $("volTxt").textContent = $("volVoz").value; };
+$("volVoz").onchange = () => { api() && api().volumen_voz(parseInt($("volVoz").value)); };
 try {   // recordar el último color elegido por voz
   const t = JSON.parse(localStorage.getItem("jarvis_tema") || "null");
   if (Array.isArray(t)) window.jarvisEvento({ tipo: "tema", rgb: t });

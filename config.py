@@ -54,6 +54,7 @@ POR_DEFECTO = {
     "atajo_dictado": "ctrl+alt+d",  # atajo para dictar donde esté el cursor
     "solo_mi_voz": False,          # True = ignora órdenes de otras voces (Ajustes > Que solo obedezca mi voz)
     "voz_huella": "",              # huella de voz del usuario (la crea el registro de voz)
+    "volumen_voz": 100,            # volumen de la voz de Jarvis (0 a 150 %), sin tocar el volumen de Windows
     "proactivo": True,             # avisar por su cuenta lo que conviene preparar (fechas especiales, agenda)
     "proactivo_hora": 9,           # desde qué hora del día puede dar la sugerencia diaria
     "horas_silencio": [22, 7],     # de noche los avisos salen en pantalla, sin voz

@@ -221,6 +221,16 @@ CHUNK = 1280        # 80 ms, lo que espera openWakeWord
 # =============================================================================
 # VOZ (Piper)  - reproduce frases en un hilo aparte para hablar mientras piensa
 # =============================================================================
+def aplicar_volumen(a):
+    """Volumen propio de Jarvis (config volumen_voz, 0-150 %): escala el audio antes de sonar."""
+    vol = max(0, min(150, int(CFG.get("volumen_voz", 100)))) / 100
+    if vol == 1 or not a.size:
+        return a
+    if a.dtype == np.int16:
+        return np.clip(a.astype(np.float32) * vol, -32768, 32767).astype(np.int16)
+    return np.clip(a.astype(np.float32) * vol, -1.0, 1.0)
+
+
 class Voz:
     def __init__(self, activa=True, cargar=True):
         self.activa = activa
@@ -280,7 +290,7 @@ class Voz:
                     env = [float(np.sqrt(np.mean(a[i:i + paso].astype(np.float32) ** 2))) / 6000
                            for i in range(0, len(a), paso)]
                     emitir("habla", env=[round(min(1.0, e), 3) for e in env], paso=50)
-                    sd.play(a, sr)
+                    sd.play(aplicar_volumen(a), sr)
                     sd.wait()
             except Exception as e:
                 print(f"  [voz] error: {e}")
@@ -1225,6 +1235,7 @@ class Nucleo:
         emitir("jarvis_inicio")
         print("JARVIS: ", end="", flush=True)
         herramientas.MODO["ocupado"] = True     # los encargos en segundo plano esperan a que termine
+        herramientas.MODO["pregunta"] = pregunta.split(MARCA_CONTEXTO)[0].split(MARCA_REGENERAR)[0]
         try:
             # en modo escritura las respuestas son largas: se leen en pantalla, no en voz alta
             hablar = (lambda _f: None) if herramientas.MODO["escritura"] else self.voz.decir

@@ -190,7 +190,8 @@ def _ciclo_vigilancias():
 @herramienta("Deja a Jarvis VIGILANDO algo en segundo plano y avisando solo cuando pase: 'avísame si sale otra función "
              "de U2', 'avísame si se libera cupo en esta página', 'avísame cuando baje el precio de…', 'sigue "
              "pendiente de…'. Revisa internet (o una página concreta) cada cierto tiempo. Solo avisa; no compra ni "
-             "reserva.",
+             "reserva. NO la uses para buscar algo ahora ('busca', 'rastrea', '¿qué está pasando con…?'): para eso "
+             "es buscar_web.",
              que=("string", "Qué buscar o vigilar, como búsqueda de internet (ej: 'U2 nueva función Bogotá 2027')", True),
              condicion=("string", "Cuándo avisar, en palabras del usuario (ej: 'que anuncien una función nueva')", True),
              url=("string", "Página concreta a vigilar, si el usuario dio una", False),
@@ -198,6 +199,15 @@ def _ciclo_vigilancias():
              dias=("integer", "Durante cuántos días vigilar (por defecto 7)", False),
              seguir=("boolean", "True = seguir vigilando después del primer aviso", False))
 def vigilar(que, condicion, url="", cada_minutos=30, dias=7, seguir=False):
+    # el modelo a veces "vigila" cuando el usuario pidió buscar algo YA ("haz un rastreo de…"): eso es buscar_web
+    pedido = _norm(H.MODO.get("pregunta", ""))
+    if pedido and not _PIDE_AVISO.search(pedido):
+        return ("NO creé ninguna vigilancia: el usuario no pidió que le avises en el futuro, quiere la información "
+                "AHORA. Llama a buscar_web (tipo noticias si es actualidad) y respóndele con lo que encuentres.")
+    with _lock:
+        repetida = next((v for v in _activas() if _norm(v["que"]) == _norm(que)), None)
+    if repetida:
+        return f"Ya estaba vigilando «{repetida['que']}»; no la dupliqué."
     if url and not re.match(r"https?://", url):
         url = "https://" + url
     v = {"id": uuid.uuid4().hex[:6], "que": que.strip(), "condicion": condicion.strip(), "url": url.strip(),
@@ -211,6 +221,11 @@ def vigilar(que, condicion, url="", cada_minutos=30, dias=7, seguir=False):
     H._emitir("vigilancia", texto=f"{que} → {condicion}")
     return (f"Listo, vigilo «{que}» cada {v['cada']} minutos durante {dias or 7} días y te aviso si: "
             f"{condicion}. (Primera revisión en un minuto.)")
+
+
+_PIDE_AVISO = re.compile(r"avis|vigil|pendiente|notific|alert|estate atento|sigue (mirando|buscando|revisando)|"
+                         r"fijate|cuando (salga|haya|baje|suba|abran|publiquen|anuncien|se libere)|"
+                         r"si (sale|hay|baja|sube|abren|publican|anuncian|se libera)|me (dices|cuentas) (si|cuando)")
 
 
 def _activas():

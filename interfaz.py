@@ -39,6 +39,31 @@ def _log_hilo(args):
 threading.excepthook = _log_hilo
 
 import psutil
+
+_MEDIDAS = {"cpu": 0.0, "gpu": None, "gpu_info": ""}
+
+
+def _medir():
+    """CPU y GPU cada 2 s en su propio hilo. psutil.cpu_percent() sin intervalo, llamado desde hilos distintos,
+    devolvía 0; aquí se mide siempre sobre una ventana de 2 s. La GPU (NVIDIA) con nvidia-smi."""
+    import subprocess
+    sin_gpu = 0
+    while True:
+        _MEDIDAS["cpu"] = psutil.cpu_percent(interval=2)
+        if sin_gpu < 3:
+            try:
+                out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total,"
+                                      "temperature.gpu", "--format=csv,noheader,nounits"], capture_output=True,
+                                     timeout=5, creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode()
+                uso, usada, total, temp = [x.strip() for x in out.strip().splitlines()[0].split(",")]
+                _MEDIDAS["gpu"] = float(uso)
+                _MEDIDAS["gpu_info"] = f"VRAM {float(usada) / 1024:.1f} de {float(total) / 1024:.0f} GB · {temp} °C"
+                sin_gpu = 0
+            except Exception:
+                sin_gpu += 1                     # sin tarjeta NVIDIA: tras 3 fallos deja de intentarlo
+
+
+threading.Thread(target=_medir, daemon=True, name="medidas").start()
 import webview
 
 import config
@@ -99,9 +124,15 @@ class Api:
         if self._nucleo:
             self._nucleo.responder_confirmacion(cid, ok)
 
+    def volumen_voz(self, nivel=None):
+        """Lee o cambia el volumen de la voz de Jarvis (0-150)."""
+        if nivel is not None:
+            config.guardar({"volumen_voz": max(0, min(150, int(nivel)))})
+        return int(config.CFG.get("volumen_voz", 100))
+
     def stats(self):
         ram = psutil.virtual_memory()
-        return {"cpu": psutil.cpu_percent(), "ram": ram.percent,
+        return {"cpu": _MEDIDAS["cpu"], "gpu": _MEDIDAS["gpu"], "gpu_info": _MEDIDAS["gpu_info"], "ram": ram.percent,
                 "memoria": len(self._nucleo.memoria.datos) if self._nucleo and hasattr(self._nucleo, "memoria") else 0,
                 "docs": len(self._nucleo.biblioteca.archivos) if self._nucleo and hasattr(self._nucleo, "biblioteca") else 0,
                 "agenda": len(__import__("agenda").pendientes())}
@@ -188,7 +219,8 @@ class Api:
             v._kokoro_fallo = False
             a, sr = v.sintetizar(f"Hola, {self._nucleo.nombre()}. Así sonaría mi voz.")
             import sounddevice as sd
-            sd.play(a, sr)
+            from jarvis import aplicar_volumen
+            sd.play(aplicar_volumen(a), sr)
             return True
         finally:
             config.CFG["motor_voz"], config.CFG["voz_kokoro"] = antes
