@@ -54,6 +54,11 @@ POR_DEFECTO = {
     "atajo_dictado": "ctrl+alt+d",  # atajo para dictar donde esté el cursor
     "solo_mi_voz": False,          # True = ignora órdenes de otras voces (Ajustes > Que solo obedezca mi voz)
     "voz_huella": "",              # huella de voz del usuario (la crea el registro de voz)
+    "proactivo": True,             # avisar por su cuenta lo que conviene preparar (fechas especiales, agenda)
+    "proactivo_hora": 9,           # desde qué hora del día puede dar la sugerencia diaria
+    "horas_silencio": [22, 7],     # de noche los avisos salen en pantalla, sin voz
+    "ultima_sugerencia": "",
+    "pais": "Colombia",            # para las fechas especiales (Colombia, Argentina, México, España)
     "diario": True,                # diario de Jarvis (diario/AAAA-MM-DD.jsonl, solo en este PC)
     "zotero_carpeta": "",          # vacío = ~/Zotero (donde está zotero.sqlite)
     "escucha_contexto": True,      # recordar unos minutos (solo en la RAM) lo que se habla cerca: "¿tú qué opinas?"

@@ -56,3 +56,7 @@ notas.json.tmp
 
 # diario de Jarvis (lo que hiciste cada día)
 diario/
+
+# vigilancias y sugerencias de Jarvis proactivo
+proactivo.json
+proactivo.json.tmp

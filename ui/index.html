@@ -565,6 +565,7 @@ window.jarvisEvento = function (ev) {
         burbujaActual = null;
       }
       fuentesPendientes = []; break;
+    case "vigilancia": nota("👁 Vigilando: " + ev.texto, "aviso"); break;
     case "archivo": {
       // un archivo que Jarvis acaba de crear (revisión, tarjetas, cuaderno): nota con enlace para abrirlo
       const d = document.createElement("div"); d.className = "nota aviso";

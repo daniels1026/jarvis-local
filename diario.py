@@ -18,7 +18,7 @@ from memoria import ocultar_sensible
 CARPETA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diario")
 _lock = threading.Lock()
 _DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
-_TIPOS = {"pedido": "Le pediste", "aprendido": "Aprendió", "encargo": "Encargo listo", "nota": "Nota"}
+_TIPOS = {"pedido": "Le pediste", "aprendido": "Aprendió", "encargo": "Encargo listo", "nota": "Nota", "aviso": "Te avisó"}
 
 
 def _norm(t):

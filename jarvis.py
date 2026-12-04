@@ -59,6 +59,7 @@ import traductor  # traductor en vivo del audio del PC
 import tareas  # noqa: F401  (tareas programadas y respaldos; usan la agenda)
 import notas  # noqa: F401  (notas rápidas por voz)
 import diario
+import proactivo
 import zotero  # noqa: F401  (referencias de Zotero)
 import estudio  # noqa: F401  (revisión de parecido, tarjetas, cuaderno a Word)
 import juegos  # noqa: F401  (modo juego y modo reunión)
@@ -1083,6 +1084,7 @@ class Nucleo:
         # (las tareas programadas con acción se ejecutan como si el usuario lo pidiera)
         agenda.ejecutar_accion = lambda texto: self.entradas.put(("tarea", texto))
         perdidos = agenda.iniciar_vigilante(self.avisar)
+        proactivo.iniciar(self)            # vigilancias y sugerencias por iniciativa propia
         hoy = datetime.now().date().isoformat()
         saludo = f"Todos los sistemas en línea, {self.nombre()}. Estoy a su disposición."
         if CFG.get("resumen_al_iniciar", True) and CFG.get("ultimo_resumen") != hoy:

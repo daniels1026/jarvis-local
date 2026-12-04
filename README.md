@@ -95,6 +95,7 @@ Si en la casa hay un PC con buena tarjeta de video, los demás pueden usar su "c
 | **Encargos en segundo plano** | "Investiga sobre IA en la educación y hazme un informe": lo hace por detrás y avisa al terminar |
 | **Notas rápidas** | "Anota que el carro necesita cambio de aceite", "¿qué anoté sobre la tesis?", "borra la nota del aceite" |
 | **Modo reunión** | Botón 🤫 o "activa el modo reunión": deja de escuchar y libera la tarjeta de video (clases, llamadas) |
+| **Proactivo** | "Avísame si sale otra función de U2", "vigila esta página y avísame si hay cupo", "¿se me olvida algo esta semana?" |
 | **Diario** | Botón 📔 o "¿qué hice ayer?", "¿qué te pedí el lunes?", "borra el diario de hoy" |
 | **Zotero** | "Busca en Zotero lo de aprendizaje profundo", "dame la referencia APA de Pérez 2021" |
 | **Otra respuesta** | Botón **↻ otra respuesta** bajo la última respuesta si no te sirvió |
@@ -130,6 +131,11 @@ Pulsa **Escritura**. En este modo Jarvis:
 **Regla de oro: nunca inventa referencias.** Solo usa las de tus documentos, las que tú le das o las que encuentra en internet. Si falta un dato (año, páginas), te lo pide. Aun así, **verifica cada cita antes de entregar**.
 
 ---
+
+## 🔔 Jarvis proactivo (te avisa sin que se lo pidas)
+- **Vigilancias**: *"avísame si sale otra función de U2"*, *"vigila esta página y avísame cuando haya cupo el domingo"*, *"avísame si el portátil baja de 3 millones"*. Jarvis sigue mirando internet (o esa página) cada 30 minutos durante una semana, y te avisa **solo cuando hay algo nuevo** que cumple lo que pediste: en voz alta, en pantalla, en el celular y con una notificación de Windows. Si la página no cambió, ni siquiera molesta al modelo. *"¿Qué estás vigilando?"* / *"ya no vigiles lo de U2"*. Solo **avisa**: no compra ni reserva por ti. Las páginas que se cargan con JavaScript (muchas de reservas) pueden no verse bien; en ese caso vigila por búsqueda.
+- **Sugerencias**: una vez al día (desde las 9) mira tu agenda, tu calendario, las fechas especiales que vienen (Día de la Madre, Amor y Amistad, Velitas, Navidad…) y lo que sabe de ti, y si conviene preparar algo con tiempo te lo dice: *"El domingo es el Día de la Madre, ¿ya tienes el regalo? ¿Te busco dónde almorzar?"*. Máximo dos al día y nunca repite. Puedes responderle directamente (*"sí, búscame"*, *"no, ya lo compré"*).
+- **Buenos modales**: en modo juego o reunión guarda los avisos para después; de noche (`horas_silencio`, por defecto 22 a 7) avisa en pantalla sin voz. Se apaga con *"desactiva el modo proactivo"* (`"proactivo": false`). El país de las fechas especiales se cambia en `pais` (Colombia, Argentina, México, España).
 
 ## 🎓 Tesis y estudio
 - **Revisión de parecido**: *"revisa si mi tesis se parece demasiado a mis fuentes"*. Compara cada párrafo de tu Word con los documentos de tu biblioteca (por significado y por frases de 8+ palabras iguales) y te dice cuáles reescribir o citar, con la fuente. Deja un informe en `Documentos\Jarvis\Revisiones`. Revisa contra **tus** documentos, no contra internet.
@@ -413,6 +419,7 @@ Se edita en **AJUSTES** o a mano. No se sube a GitHub, así que cada persona tie
 | `agenda.py` · `clima.py` | Agenda en disco con fechas en español, notificaciones, tareas repetitivas, clima y resumen del día |
 | `tareas.py` · `abrir_si_cerrado.pyw` | Tareas programadas, respaldos y apertura desde el Programador de tareas de Windows |
 | `segundo_plano.py` | Encargos largos en segundo plano: investigar y escribir informes con fuentes |
+| `proactivo.py` | Jarvis proactivo: vigilancias en segundo plano y sugerencias por su cuenta |
 | `estudio.py` | Revisión de parecido, tarjetas de sustentación y foto del cuaderno a Word |
 | `zotero.py` | Referencias de Zotero (solo lectura) en APA/IEEE/Vancouver |
 | `diario.py` | Diario de Jarvis: lo que hiciste cada día |
